@@ -24,7 +24,8 @@ const App = () => (
       <QueryClientProvider client={queryClient}>
         <StoreSync />
         <AuthProvider>
-          <BrowserRouter>
+          {/* basename ตาม base ของ Vite (GitHub Pages อยู่ใต้ /P-ss-SmartDocAi/) */}
+          <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
             <AppRoutes />
           </BrowserRouter>
         </AuthProvider>

@@ -175,7 +175,7 @@ export const createSeed = (): MockDb => {
       approvedAt: isPostApproval ? dayjs(uploadedAt).add(1, 'day').toISOString() : undefined,
       errorMessage: spec.error,
       // ไฟล์ตัวอย่างใน public/samples (สร้างด้วย scripts/generate-samples.mjs) — ภาพใช้ SVG แทน JPG/PNG
-      sampleFileUrl: `/samples/${id}.${fileType === 'PDF' ? 'pdf' : 'svg'}`,
+      sampleFileUrl: `${import.meta.env.BASE_URL}samples/${id}.${fileType === 'PDF' ? 'pdf' : 'svg'}`,
     });
   });
 

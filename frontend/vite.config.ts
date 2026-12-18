@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 import { fileURLToPath, URL } from 'node:url';
 
 export default defineConfig({
+  // GitHub Pages: https://paradap3.github.io/P-ss-SmartDocAi/
+  base: '/P-ss-SmartDocAi/',
   plugins: [react()],
   resolve: {
     alias: {

@@ -2,7 +2,7 @@ import type { MockDb } from './db-types';
 import { createSeed } from './seed';
 
 const STORAGE_KEY = 'pass-mock-db';
-const DB_VERSION = 2;
+const DB_VERSION = 3; // v3: sampleFileUrl อิง BASE_URL (GitHub Pages)
 
 type Listener = (db: MockDb) => void;
 
