@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>เข้าสู่ระบบ | PASS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="login.css" />
+</head>
+<body>
+  <main class="page">
+    <section class="card" aria-labelledby="login-title">
+      <header class="card__header">
+        <div class="logo" aria-hidden="true">P</div>
+        <h1 id="login-title">เข้าสู่ระบบ</h1>
+        <p class="subtitle">ยินดีต้อนรับกลับสู่ PASS</p>
+      </header>
+
+      <form class="form" action="#" method="post" novalidate>
+        <div class="field">
+          <label for="email">อีเมล</label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            placeholder="you@example.com"
+            autocomplete="email"
+            required
+          />
+        </div>
+
+        <div class="field">
+          <div class="field__row">
+            <label for="password">รหัสผ่าน</label>
+            <a class="link link--small" href="#">ลืมรหัสผ่าน?</a>
+          </div>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            placeholder="••••••••"
+            autocomplete="current-password"
+            minlength="8"
+            required
+          />
+        </div>
+
+        <label class="checkbox">
+          <input type="checkbox" name="remember" />
+          <span>จดจำฉันไว้ในระบบ</span>
+        </label>
+
+        <button type="submit" class="btn btn--primary">เข้าสู่ระบบ</button>
+
+        <div class="divider"><span>หรือ</span></div>
+
+        <button type="button" class="btn btn--outline">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm0 14a8 8 0 0 1-6.2-2.95C7.1 15.2 9.4 14 12 14s4.9 1.2 6.2 3.05A8 8 0 0 1 12 20Z"/>
+          </svg>
+          เข้าสู่ระบบด้วย SSO
+        </button>
+      </form>
+
+      <p class="footer-text">
+        ยังไม่มีบัญชี? <a class="link" href="#">สมัครสมาชิก</a>
+      </p>
+    </section>
+  </main>
+</body>
+</html>
