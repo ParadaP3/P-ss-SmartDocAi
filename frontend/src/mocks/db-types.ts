@@ -8,10 +8,14 @@ import type {
   ItemMapping,
   MappingHistory,
   PoDocument,
+  PostingOutcome,
   ProcessingJob,
   SalesOrder,
   User,
 } from '@/types';
+
+/** เพิ่มเลขเมื่อโครงสร้างหรือ seed เปลี่ยน — ใช้ทั้งตอนสร้างและตอนตรวจข้อมูลใน LocalStorage */
+export const DB_VERSION = 4;
 
 /** โครงสร้าง Shared Mock Database ที่ทุกหน้าจอใช้ร่วมกัน */
 export interface MockDb {
@@ -29,4 +33,6 @@ export interface MockDb {
   auditLogs: AuditLog[];
   notifications: AppNotification[];
   settings: AppSettings;
+  /** ค่าควบคุมตัวจำลอง (ไม่มีใน Production) */
+  simulation: { postingOutcome: PostingOutcome };
 }

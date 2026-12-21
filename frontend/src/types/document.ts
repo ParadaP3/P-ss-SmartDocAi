@@ -41,6 +41,8 @@ export interface PoDocument {
   approvedBy?: string;
   approvedAt?: string;
   rejectReason?: string;
+  /** เหตุผลที่ผู้อนุมัติส่งกลับแก้ไขล่าสุด */
+  returnReason?: string;
   errorMessage?: string;
   /** path ไฟล์ตัวอย่างใน public/ (ไม่เก็บไฟล์จริงใน LocalStorage) */
   sampleFileUrl?: string;

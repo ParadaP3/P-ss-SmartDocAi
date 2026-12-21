@@ -36,6 +36,19 @@ export interface SOLine {
   lowConfidenceFields?: (keyof SOLine)[];
 }
 
+/** MANUAL = ผู้อนุมัติกด Approve, AUTO = Confirm & Post ระหว่างปิด Approval */
+export type ApprovalType = 'MANUAL' | 'AUTO';
+
+/** สำเนาข้อมูล SO ณ เวลาที่อนุมัติ */
+export interface ApprovalSnapshot {
+  at: string;
+  by: string;
+  header: SOHeader;
+  lines: SOLine[];
+  priceMode: PriceMode;
+  grandTotal: number;
+}
+
 export interface SalesOrder {
   id: string;
   documentId: string;
@@ -56,6 +69,11 @@ export interface SalesOrder {
   sapDocEntry?: number;
   sapDocNum?: number;
   approvedBy?: string;
+  approvedAt?: string;
+  approvalType?: ApprovalType;
+  /** ผู้กด Confirm & Post (เฉพาะ approvalType = AUTO) */
+  confirmedBy?: string;
+  approvalSnapshot?: ApprovalSnapshot;
   postedAt?: string;
   createdAt: string;
   updatedAt: string;

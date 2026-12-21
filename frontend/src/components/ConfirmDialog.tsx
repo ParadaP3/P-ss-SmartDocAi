@@ -11,6 +11,8 @@ interface Props {
   danger?: boolean;
   /** แสดงช่องระบุเหตุผล */
   requireReason?: boolean;
+  /** แสดงช่องหมายเหตุแบบไม่บังคับกรอก */
+  optionalReason?: boolean;
   reasonLabel?: string;
   loading?: boolean;
   onConfirm: (reason?: string) => void | Promise<void>;
@@ -25,6 +27,7 @@ export const ConfirmDialog = ({
   cancelText = 'ยกเลิก',
   danger,
   requireReason,
+  optionalReason,
   reasonLabel = 'เหตุผล',
   loading,
   onConfirm,
@@ -58,14 +61,14 @@ export const ConfirmDialog = ({
       onOk={() => {
         setTouched(true);
         if (invalid) return;
-        void onConfirm(requireReason ? reason.trim() : undefined);
+        void onConfirm(reason.trim() || undefined);
       }}
       destroyOnHidden
     >
-      {content && <Typography.Paragraph style={{ marginBottom: requireReason ? 16 : 0 }}>{content}</Typography.Paragraph>}
-      {requireReason && (
+      {content && <Typography.Paragraph style={{ marginBottom: requireReason || optionalReason ? 16 : 0 }}>{content}</Typography.Paragraph>}
+      {(requireReason || optionalReason) && (
         <Form layout="vertical">
-          <Form.Item label={reasonLabel} required validateStatus={touched && invalid ? 'error' : ''} help={touched && invalid ? 'กรุณาระบุเหตุผล' : undefined}>
+          <Form.Item label={reasonLabel} required={requireReason} validateStatus={touched && invalid ? 'error' : ''} help={touched && invalid ? 'กรุณาระบุเหตุผล' : undefined}>
             <Input.TextArea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} showCount />
           </Form.Item>
         </Form>

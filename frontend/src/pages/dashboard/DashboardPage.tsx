@@ -10,6 +10,7 @@ import { SummaryCard } from '@/components/SummaryCard';
 import { canAccess, PATHS } from '@/constants/routes';
 import { STATUS_GROUPS, type StatusGroup } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
+import { useApprovalConfig } from '@/hooks/useApprovalConfig';
 import { useDashboard } from '@/hooks/useDashboard';
 import { mockStore } from '@/mocks/store';
 import type { DashboardSummary } from '@/types';
@@ -33,6 +34,9 @@ const CARDS: {
   { key: 'error', group: 'error', title: 'Error', subtitle: 'ผิดพลาด / ต้องแก้ไข', icon: <AlertOctagon size={20} />, color: '#B91C1C', bg: '#FEF2F2' },
 ];
 
+/** การ์ด Pending Approval เมื่อปิดขั้นตอน Approval */
+const APPROVAL_OFF_CARD = { subtitle: 'ปิด Approval อยู่', color: '#94A3B8', bg: '#F1F5F9' };
+
 const PRESETS = [
   { label: '7 วันล่าสุด', value: [dayjs().subtract(6, 'day'), dayjs()] as [Dayjs, Dayjs] },
   { label: '30 วันล่าสุด', value: [dayjs().subtract(29, 'day'), dayjs()] as [Dayjs, Dayjs] },
@@ -47,6 +51,7 @@ const DashboardPage = () => {
   const [range, setRange] = useState<[Dayjs, Dayjs]>(PRESETS[1].value);
   const query = useMemo(() => ({ from: range[0].format('YYYY-MM-DD'), to: range[1].format('YYYY-MM-DD') }), [range]);
   const { data, isLoading, isError, error, refetch, isFetching } = useDashboard(query);
+  const { approvalEnabled } = useApprovalConfig();
   const canUpload = canAccess(user?.role, 'upload');
   const canOpenDocuments = canAccess(user?.role, 'documents');
 
@@ -87,7 +92,7 @@ const DashboardPage = () => {
       ) : (
         <>
           <Row gutter={[16, 16]}>
-            {CARDS.map((c) => (
+            {CARDS.map((c) => (c.key === 'pendingApproval' && !approvalEnabled ? { ...c, ...APPROVAL_OFF_CARD } : c)).map((c) => (
               <Col key={c.key} xs={12} md={8} xl={4}>
                 <SummaryCard
                   title={c.title}
@@ -96,6 +101,7 @@ const DashboardPage = () => {
                   icon={c.icon}
                   color={c.color}
                   bg={c.bg}
+                  muted={c.key === 'pendingApproval' && !approvalEnabled}
                   loading={isLoading}
                   onClick={canOpenDocuments ? () => openDocuments(c.group) : undefined}
                 />

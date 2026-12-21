@@ -1,9 +1,10 @@
-import { Avatar, Badge, Breadcrumb, Button, Dropdown, Flex, Grid, List, Popover, Space, Tag, Typography } from 'antd';
+import { Avatar, Badge, Breadcrumb, Button, Dropdown, Flex, Grid, List, Popover, Space, Tag, Tooltip, Typography } from 'antd';
 import { Bell, ChevronDown, Home, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, RotateCcw, User as UserIcon } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { findPageByPath, PATHS } from '@/constants/routes';
 import { ROLE_COLOR, ROLE_LABEL } from '@/constants/roles';
 import { useAuth } from '@/contexts/AuthContext';
+import { useApprovalConfig } from '@/hooks/useApprovalConfig';
 import { useNotifications } from '@/hooks/useNotifications';
 import { mockStore } from '@/mocks/store';
 import { formatRelative } from '@/utils/format';
@@ -30,6 +31,7 @@ export const Header = ({ collapsed, onToggle }: Props) => {
   const { data: notifications = [], markAllRead } = useNotifications();
   const unread = notifications.filter((n) => !n.read).length;
   const isMobile = !screens.lg;
+  const { approvalEnabled } = useApprovalConfig();
 
   const crumbs = [
     { title: <Link to={PATHS.dashboard} aria-label="หน้าแรก"><Home size={14} style={{ verticalAlign: -2 }} /></Link> },
@@ -89,6 +91,11 @@ export const Header = ({ collapsed, onToggle }: Props) => {
       </Flex>
 
       <Space size={isMobile ? 4 : 12} align="center">
+        {!approvalEnabled && (
+          <Tooltip title="เอกสารใหม่จะถูกส่งสร้าง SO โดยไม่ผ่านผู้อนุมัติ">
+            <Tag color="orange" style={{ margin: 0, fontWeight: 600 }}>Approval: ปิด</Tag>
+          </Tooltip>
+        )}
         <Popover content={notificationPanel} trigger="click" placement="bottomRight" arrow={false}>
           <Button type="text" aria-label="การแจ้งเตือน" icon={<Badge count={unread} size="small" offset={[2, -2]}><Bell size={20} /></Badge>} />
         </Popover>

@@ -11,7 +11,7 @@ export const seedSettings: AppSettings = {
   },
   ai: { provider: 'Mock AI Provider', model: 'mock-extractor-v1', confidenceThreshold: 85, apiKeyMasked: '••••••••••••' },
   document: { maxFileSizeMb: 20, allowedFileTypes: ['PDF', 'JPG', 'JPEG', 'PNG'], defaultWarehouse: 'WH01', defaultVatGroup: 'S07' },
-  approval: { requireApproval: true, amountThreshold: 0, approverRoles: ['APPROVER', 'ADMIN'] },
+  approval: { approvalEnabled: true, amountThreshold: 0, approverRoles: ['APPROVER', 'ADMIN'] },
   retry: { maxRetryCount: 3, retryIntervalSec: 300 },
   notification: { emailEnabled: false, notifyOnError: true, notifyOnPendingApproval: true },
 };

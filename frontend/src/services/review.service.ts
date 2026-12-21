@@ -1,5 +1,6 @@
 import type { DocumentStatus, PoDocument, SalesOrder, ValidationResult } from '@/types';
 import { mockStore } from '@/mocks/store';
+import { approveAndEnqueue, contextOf, pushNotification } from '@/mocks/workflow';
 import { calcTotals, recalcLines } from '@/utils/so-calc';
 import { diffSalesOrder } from '@/utils/so-diff';
 import { hasValidationError, validateSalesOrder, type ValidationContext } from '@/utils/so-validation';
@@ -19,16 +20,12 @@ export interface ReviewData {
   context: ValidationContext;
 }
 
-const buildContext = (): ValidationContext => {
-  const db = mockStore.get();
-  return {
-    customers: db.customers,
-    items: db.items,
-    customerMappings: db.customerMappings,
-    itemMappings: db.itemMappings,
-    documents: db.documents,
-    salesOrders: db.salesOrders,
-  };
+const buildContext = (): ValidationContext => contextOf(mockStore.get());
+
+/** ค่า Approval อาจถูกเปลี่ยนระหว่างที่หน้าจอเปิดอยู่ จึงตรวจซ้ำก่อนส่ง */
+const assertApprovalMode = (expected: boolean) => {
+  if (mockStore.get().settings.approval.approvalEnabled !== expected)
+    throw new Error(`ขั้นตอน Approval เพิ่งถูก${expected ? 'ปิด' : 'เปิด'} กรุณาตรวจสอบและดำเนินการอีกครั้ง`);
 };
 
 /** คำนวณยอดรวมใหม่และเขียนกลับเข้า SO */
@@ -122,15 +119,35 @@ export const reviewService = {
   /** Submit for Approval — ห้าม Submit หากมี Validation Error (ตรวจซ้ำฝั่ง Service) */
   async submitForApproval(so: SalesOrder): Promise<SalesOrder> {
     if (!USE_MOCK) return unwrap(http.post(`/review/${so.documentId}/submit`, so));
+    assertApprovalMode(true);
     const saved = await this.saveDraft(so);
     const results = await this.validate(saved);
     if (hasValidationError(results)) throw new Error('ไม่สามารถ Submit for Approval ได้ เนื่องจากยังมี Validation Error');
+    assertApprovalMode(true);
     const now = new Date().toISOString();
     const submitted: SalesOrder = { ...saved, status: 'PENDING_APPROVAL', updatedAt: now };
     writeSo(submitted);
-    setDocStatus(so.documentId, 'PENDING_APPROVAL', { submittedBy: currentUsername(), submittedAt: now, documentTotal: so.originalDocumentTotal });
+    setDocStatus(so.documentId, 'PENDING_APPROVAL', { submittedBy: currentUsername(), submittedAt: now, documentTotal: so.originalDocumentTotal, returnReason: undefined, errorMessage: undefined });
+    mockStore.update((db) => pushNotification(db, { type: 'WARNING', title: 'มีเอกสารรออนุมัติ', description: `${so.documentId} ส่งโดย ${currentUsername()}`, link: '/approval' }));
     addAudit({ action: 'SUBMIT', documentId: so.documentId, result: 'SUCCESS', remark: `Grand Total ${saved.grandTotal}` });
     return submitted;
+  },
+
+  /** Confirm & Post (ใช้เมื่อปิด Approval) — APPROVED แบบอัตโนมัติแล้วเข้า Posting Queue ทันที */
+  async confirmAndPost(so: SalesOrder): Promise<void> {
+    if (!USE_MOCK) return unwrap(http.post(`/review/${so.documentId}/confirm-and-post`, so));
+    assertApprovalMode(false);
+    const saved = await this.saveDraft(so);
+    const results = await this.validate(saved);
+    if (hasValidationError(results)) throw new Error('ไม่สามารถ Confirm & Post ได้ เนื่องจากยังมี Validation Error');
+    assertApprovalMode(false);
+    assertEditable(so.documentId);
+    const username = currentUsername();
+    mockStore.update((db) => {
+      const d = db.documents.find((x) => x.id === so.documentId);
+      if (d) Object.assign(d, { submittedBy: username, submittedAt: new Date().toISOString(), documentTotal: so.originalDocumentTotal });
+      approveAndEnqueue(db, so.documentId, 'AUTO', username, 'Confirm & Post ระหว่างปิด Approval');
+    });
   },
 
   async reject(documentId: string, reason: string): Promise<void> {

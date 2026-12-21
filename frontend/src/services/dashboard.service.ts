@@ -35,7 +35,7 @@ const tasksFor = (role: Role, docs: PoDocument[]): PendingTask[] => {
     createdAt: d.submittedAt ?? d.uploadedAt,
   });
   const review = docs.filter((d) => inGroup(d.status, 'pendingReview')).map((d) => mk(d, 'ตรวจสอบข้อมูล Sales Order', `${PATHS.review}/${d.id}`));
-  const approve = docs.filter((d) => d.status === 'PENDING_APPROVAL').map((d) => mk(d, 'อนุมัติ Sales Order', PATHS.approval));
+  const approve = docs.filter((d) => d.status === 'PENDING_APPROVAL').map((d) => mk(d, 'อนุมัติ Sales Order', `${PATHS.approval}/${d.id}`));
   const errors = docs.filter((d) => inGroup(d.status, 'error')).map((d) => mk(d, 'แก้ไขปัญหาการประมวลผล', PATHS.processing));
   switch (role) {
     case 'SALES':

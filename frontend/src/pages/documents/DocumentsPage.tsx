@@ -54,6 +54,8 @@ const DocumentsPage = () => {
   const { user } = useAuth();
   const [filters, setFilters] = useUrlFilters();
   const [viewing, setViewing] = useState<PoDocument | null>(null);
+  /** แถวที่เปิดกล่องยืนยัน Retry อยู่ — ใช้ซ่อน tooltip ไม่ให้บังปุ่มยืนยัน */
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const canReview = canAccess(user?.role, 'review');
   const canUpload = canAccess(user?.role, 'upload');
 
@@ -188,9 +190,10 @@ const DocumentsPage = () => {
               okText="Retry"
               cancelText="ยกเลิก"
               disabled={!retryable}
+              onOpenChange={(open) => setConfirmingId(open ? r.id : null)}
               onConfirm={() => retry.mutateAsync(r.id)}
             >
-              <Tooltip title={retryable ? 'Retry Processing' : 'Retry ได้เฉพาะสถานะ ERROR, RETRY_WAIT, NEED_MAPPING'}>
+              <Tooltip open={confirmingId === r.id ? false : undefined} title={retryable ? 'Retry Processing' : 'Retry ได้เฉพาะสถานะ ERROR, RETRY_WAIT, NEED_MAPPING'}>
                 <Button
                   size="small"
                   icon={<RotateCw size={14} />}

@@ -1,4 +1,4 @@
-import type { DocumentStatus } from './document';
+import type { DocumentStatus, PoDocument } from './document';
 import type { Role } from './user';
 
 export interface ApiResponse<T> {
@@ -57,6 +57,10 @@ export interface ApprovalActionRequest {
   documentId: string;
   action: 'APPROVE' | 'REJECT' | 'RETURN';
   reason?: string;
+}
+
+export interface ApprovalListItem extends PoDocument {
+  validation: { errors: number; warnings: number };
 }
 
 export interface AuditQuery extends PageQuery {

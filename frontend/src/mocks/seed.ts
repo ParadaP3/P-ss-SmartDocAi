@@ -15,7 +15,7 @@ import { seedCustomers } from './customers';
 import { seedItems } from './items';
 import { seedSettings } from './settings';
 import { seedUsers } from './users';
-import type { MockDb } from './db-types';
+import { DB_VERSION, type MockDb } from './db-types';
 
 const ago = (days: number, hour = 10, minute = 0) =>
   dayjs().subtract(days, 'day').hour(hour).minute(minute).second(0).millisecond(0).toISOString();
@@ -60,7 +60,7 @@ const DOC_SPECS: DocSpec[] = [
   { status: 'PROCESSING', customer: 1, daysAgo: 0, lines: [], uploader: 'sales' },
   { status: 'QUEUED', customer: 4, daysAgo: 0, lines: [], uploader: 'sales' },
   { status: 'ERROR', customer: 5, daysAgo: 1, lines: [], uploader: 'sales', fileType: 'JPG', error: 'AI Extraction ล้มเหลว: ไม่สามารถอ่านข้อความจากภาพได้ (ความละเอียดต่ำ)' },
-  { status: 'POSTING_UNKNOWN', customer: 2, daysAgo: 1, lines: [[7, 300], [9, 10]], uploader: 'sales', error: 'SAP Service Layer Timeout — ไม่ทราบผลการสร้าง Sales Order' },
+  { status: 'POSTING_UNKNOWN', customer: 2, daysAgo: 2, lines: [[7, 300], [9, 10]], uploader: 'sales', error: 'SAP Service Layer Timeout — ไม่ทราบผลการสร้าง Sales Order' },
 ];
 
 const statusHasCustomer = (s: DocumentStatus) => !['PROCESSING', 'QUEUED', 'ERROR', 'NEW'].includes(s);
@@ -146,6 +146,8 @@ export const createSeed = (): MockDb => {
         sapDocEntry: isCompleted ? (docEntry += 7) : undefined,
         sapDocNum: isCompleted ? 26000000 + docEntry : undefined,
         approvedBy: isCompleted || spec.status === 'POSTING_UNKNOWN' ? 'approver' : undefined,
+        approvedAt: isCompleted || spec.status === 'POSTING_UNKNOWN' ? approvedAt : undefined,
+        approvalType: isCompleted || spec.status === 'POSTING_UNKNOWN' ? 'MANUAL' : undefined,
         postedAt: isCompleted ? dayjs(approvedAt).add(5, 'minute').toISOString() : undefined,
         createdAt: dayjs(uploadedAt).add(3, 'minute').toISOString(),
         updatedAt: dayjs(uploadedAt).add(2, 'hour').toISOString(),
@@ -264,9 +266,13 @@ export const createSeed = (): MockDb => {
     pushLog({ timestamp: dayjs(d.uploadedAt).add(1, 'minute').toISOString(), username: 'system', action: 'AI_EXTRACT', documentId: d.id, result: 'SUCCESS', remark: `Confidence ${d.aiConfidence ?? '-'}%` });
   });
   pushLog({ timestamp: ago(4, 14), username: 'reviewer', action: 'EDIT', documentId: docById(7).id, fieldName: 'DocDueDate', oldValue: dayjs().subtract(4, 'day').format('YYYY-MM-DD'), newValue: dayjs().add(10, 'day').format('YYYY-MM-DD'), result: 'SUCCESS' });
-  pushLog({ timestamp: ago(4, 15), username: 'reviewer', action: 'SUBMIT', documentId: docById(7).id, result: 'SUCCESS' });
-  pushLog({ timestamp: ago(5, 16), username: 'approver', action: 'APPROVE', documentId: docById(6).id, result: 'SUCCESS' });
-  pushLog({ timestamp: ago(5, 16, 5), username: 'system', action: 'POST_SAP', documentId: docById(6).id, result: 'SUCCESS', remark: 'สร้าง SO ใน SAP (Mock)' });
+  // ประวัติการอนุมัติให้ตรงกับข้อมูลในเอกสาร
+  documents.forEach((d) => {
+    if (d.submittedAt) pushLog({ timestamp: d.submittedAt, username: d.submittedBy ?? 'reviewer', action: 'SUBMIT', documentId: d.id, result: 'SUCCESS' });
+    if (d.approvedAt) pushLog({ timestamp: d.approvedAt, username: d.approvedBy ?? 'approver', action: 'APPROVE', documentId: d.id, result: 'SUCCESS' });
+    if (d.status === 'COMPLETED')
+      pushLog({ timestamp: dayjs(d.approvedAt).add(5, 'minute').toISOString(), username: 'system', action: 'POST_SAP', documentId: d.id, result: 'SUCCESS', remark: 'สร้าง SO ใน SAP (Mock)' });
+  });
   pushLog({ timestamp: ago(1, 9, 12), username: 'system', action: 'AI_EXTRACT', documentId: docById(14).id, result: 'FAILED', remark: docById(14).errorMessage });
   pushLog({ timestamp: ago(1, 15, 1), username: 'system', action: 'POST_SAP', documentId: docById(15).id, result: 'WARNING', remark: 'POSTING_UNKNOWN' });
   auditLogs.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
@@ -279,7 +285,7 @@ export const createSeed = (): MockDb => {
   ];
 
   return {
-    version: 2,
+    version: DB_VERSION,
     seededAt: now,
     customers: seedCustomers,
     items: seedItems,
@@ -293,5 +299,6 @@ export const createSeed = (): MockDb => {
     auditLogs,
     notifications,
     settings: seedSettings,
+    simulation: { postingOutcome: 'COMPLETED' },
   };
 };

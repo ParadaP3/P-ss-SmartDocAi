@@ -1,6 +1,7 @@
 import dayjs from 'dayjs';
 import type { DocumentQuery, Paginated, PoDocument, UploadDocumentRequest } from '@/types';
 import { mockStore } from '@/mocks/store';
+import { enqueueDocument, pushAudit, retryJob } from '@/mocks/workflow';
 import { USE_MOCK } from './config';
 import { http, unwrap } from './http';
 import { addAudit, currentUsername, delay, notFound, paginate } from './mock-utils';
@@ -65,6 +66,7 @@ export const documentService = {
     if (file) localFileUrls.set(doc.id, URL.createObjectURL(file));
     mockStore.update((d) => {
       d.documents.unshift(doc);
+      enqueueDocument(d, doc.id);
     });
     addAudit({ action: 'UPLOAD', documentId: doc.id, newValue: doc.fileName, result: 'SUCCESS' });
     return doc;
@@ -82,13 +84,18 @@ export const documentService = {
     if (!doc) throw notFound('เอกสาร', id);
     if (!RETRYABLE.includes(doc.status)) throw new Error(`สถานะ ${doc.status} ไม่อนุญาตให้ Retry`);
     mockStore.update((db) => {
-      const d = db.documents.find((x) => x.id === id);
-      if (d) {
-        d.status = 'QUEUED';
-        d.errorMessage = undefined;
+      // ใช้งานล่าสุดของเอกสาร เพื่อให้สถานะตรงกับ Processing Monitor (รวมงานส่ง SAP ที่ล้มเหลว)
+      const job = db.processingJobs.find((j) => j.documentId === id);
+      if (job?.status === 'FAILED') {
+        retryJob(db, job.id, currentUsername());
+        return;
       }
+      const d = db.documents.find((x) => x.id === id)!;
+      d.status = 'QUEUED';
+      d.errorMessage = undefined;
+      enqueueDocument(db, id);
+      pushAudit(db, { username: currentUsername(), action: 'RETRY', documentId: id, result: 'SUCCESS' });
     });
-    addAudit({ action: 'RETRY', documentId: id, result: 'SUCCESS' });
     return mockStore.get().documents.find((d) => d.id === id)!;
   },
 };

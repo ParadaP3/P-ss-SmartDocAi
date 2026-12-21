@@ -24,7 +24,10 @@ export interface AppSettings {
     defaultVatGroup: string;
   };
   approval: {
-    requireApproval: boolean;
+    /** เปิด/ปิดขั้นตอน Approval — ค่าเดียวที่ทุกหน้าใช้ร่วมกัน */
+    approvalEnabled: boolean;
+    approvalChangedBy?: string;
+    approvalChangedAt?: string;
     amountThreshold: number;
     approverRoles: string[];
   };

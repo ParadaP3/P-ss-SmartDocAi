@@ -16,6 +16,8 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { ValidationPanel } from '@/components/ValidationPanel';
 import { PATHS } from '@/constants/routes';
 import { useAuth } from '@/contexts/AuthContext';
+import { useApprovalConfig } from '@/hooks/useApprovalConfig';
+import { documentService } from '@/services/document.service';
 import { EDITABLE_STATUSES, reviewService, type ReviewData } from '@/services/review.service';
 import { mockStore } from '@/mocks/store';
 import { calcTotals, recalcLines } from '@/utils/so-calc';
@@ -33,6 +35,8 @@ const SoReviewPage = () => {
     queryFn: () => reviewService.getReviewData(documentId),
     // ไม่ refetch อัตโนมัติระหว่างแก้ไข เพื่อไม่ให้ข้อมูลที่กำลังแก้ถูกเขียนทับ
     staleTime: Infinity,
+    // เอกสารที่ถูกส่งกลับแก้ไขต้องโหลดใหม่เสมอ ไม่ใช้ cache จากการเปิดครั้งก่อน
+    gcTime: 0,
   });
 
   if (isLoading) return <LoadingState height="60vh" tip="กำลังโหลดเอกสาร..." />;
@@ -49,6 +53,8 @@ const ReviewWorkspace = ({ data }: { data: ReviewData }) => {
   const isDesktop = !!screens.lg;
   const settings = mockStore.get().settings;
   const { user } = useAuth();
+  const { approvalEnabled } = useApprovalConfig();
+  const submitLabel = approvalEnabled ? 'Submit for Approval' : 'Confirm & Post';
 
   const [baseline, setBaseline] = useState<SalesOrder | undefined>(data.salesOrder);
   const [draft, setDraft] = useState<SalesOrder | undefined>(data.salesOrder);
@@ -105,18 +111,21 @@ const ReviewWorkspace = ({ data }: { data: ReviewData }) => {
       setValidatedBy(user?.username);
       const errors = VALIDATION_CATEGORIES.filter((c) => categoryLevel(rs, c.key) === 'ERROR').length;
       const warnings = VALIDATION_CATEGORIES.filter((c) => categoryLevel(rs, c.key) === 'WARNING').length;
-      if (errors) message.error(`พบ ERROR ${errors} หัวข้อ — ยังไม่สามารถ Submit for Approval ได้`);
+      if (errors) message.error(`พบ ERROR ${errors} หัวข้อ — ยังไม่สามารถ ${submitLabel} ได้`);
       else if (warnings) message.warning(`ผ่านการตรวจสอบ โดยมี WARNING ${warnings} หัวข้อ`);
       else message.success('ผ่านการตรวจสอบครบทั้ง 8 หัวข้อ');
     },
   });
 
   const submitMut = useMutation({
-    mutationFn: (so: SalesOrder) => reviewService.submitForApproval(so),
-    onSuccess: () => {
+    mutationFn: async ({ so, post }: { so: SalesOrder; post: boolean }) => {
+      if (post) await reviewService.confirmAndPost(so);
+      else await reviewService.submitForApproval(so);
+    },
+    onSuccess: (_, { post }) => {
       setDialog(null);
-      setDocStatus('PENDING_APPROVAL');
-      message.success(`ส่ง ${doc.id} เข้าสู่ Approval Center แล้ว`);
+      setDocStatus(post ? 'APPROVED' : 'PENDING_APPROVAL');
+      message.success(post ? `อนุมัติ ${doc.id} อัตโนมัติและส่งเข้า Posting Queue แล้ว` : `ส่ง ${doc.id} เข้าสู่ Approval Center แล้ว`);
       navigate(PATHS.review);
     },
     onError: (e) => {
@@ -148,7 +157,7 @@ const ReviewWorkspace = ({ data }: { data: ReviewData }) => {
   const busy = saveMut.isPending || validateMut.isPending || submitMut.isPending || rejectMut.isPending;
 
   /* ------------------------------ Left panel ------------------------------ */
-  const viewer = <DocumentViewer url={doc.sampleFileUrl} fileName={doc.fileName} fileType={doc.fileType} />;
+  const viewer = <DocumentViewer url={documentService.fileUrl(doc)} fileName={doc.fileName} fileType={doc.fileType} />;
 
   /* ------------------------------ Right panel ----------------------------- */
   const errorCats = VALIDATION_CATEGORIES.filter((c) => categoryLevel(results, c.key) === 'ERROR').length;
@@ -178,9 +187,9 @@ const ReviewWorkspace = ({ data }: { data: ReviewData }) => {
         <Button danger icon={<XCircle size={16} />} disabled={readOnly || busy} onClick={() => setDialog('reject')}>
           Reject Document
         </Button>
-        <Tooltip title={liveHasError ? 'ยังมี Validation Error — แก้ไขให้ครบก่อน Submit (คลิกเพื่อดูรายละเอียด)' : undefined}>
+        <Tooltip styles={{ root: { pointerEvents: 'none' } }} title={liveHasError ? `ยังมี Validation Error — แก้ไขให้ครบก่อน ${submitLabel} (คลิกเพื่อดูรายละเอียด)` : undefined}>
           <Button type="primary" icon={<Send size={16} />} disabled={readOnly || busy} onClick={onSubmitClick} danger={liveHasError}>
-            Submit for Approval
+            {submitLabel}
           </Button>
         </Tooltip>
       </Flex>
@@ -205,6 +214,9 @@ const ReviewWorkspace = ({ data }: { data: ReviewData }) => {
               title={`เอกสารสถานะ ${docStatus} — แสดงแบบอ่านอย่างเดียว`}
               description="ข้อมูล SO หลัง Submit/Approve ไม่สามารถแก้ไขโดยตรงได้ หากต้องแก้ไขต้องให้ผู้อนุมัติส่งกลับมาตรวจสอบใหม่"
             />
+          )}
+          {!readOnly && doc.returnReason && (
+            <Alert type="error" showIcon title="เอกสารถูกส่งกลับให้แก้ไข" description={doc.returnReason} />
           )}
           {!readOnly && lowConfCount > 0 && (
             <Alert
@@ -347,17 +359,18 @@ const ReviewWorkspace = ({ data }: { data: ReviewData }) => {
       />
       <ConfirmDialog
         open={dialog === 'submit'}
-        title="ส่งเอกสารเพื่อขออนุมัติ?"
+        title={approvalEnabled ? 'ส่งเอกสารเพื่อขออนุมัติ?' : 'ยืนยันและส่งสร้าง SO ทันที?'}
         content={
           totals &&
-          `ระบบจะบันทึกข้อมูลและส่ง ${doc.id} ยอดรวม ${totals.grandTotal.toLocaleString('th-TH', { minimumFractionDigits: 2 })} ${draft?.header.DocCurrency} เข้าสู่ Approval Center${
+          `${approvalEnabled ? '' : 'ขณะนี้ปิดขั้นตอน Approval อยู่ เอกสารจะถูกอนุมัติอัตโนมัติโดยไม่ผ่านผู้อนุมัติ — '}ระบบจะบันทึกข้อมูลและส่ง ${doc.id} ยอดรวม ${totals.grandTotal.toLocaleString('th-TH', { minimumFractionDigits: 2 })} ${draft?.header.DocCurrency} เข้าสู่ ${approvalEnabled ? 'Approval Center' : 'Posting Queue ทันที'}${
             liveResults.some((r) => r.level === 'WARNING') ? ' (มี WARNING บางหัวข้อ)' : ''
           }`
         }
-        confirmText="Submit for Approval"
+        confirmText={submitLabel}
+        danger={!approvalEnabled}
         loading={submitMut.isPending}
         onCancel={() => setDialog(null)}
-        onConfirm={() => draft && submitMut.mutate(draft)}
+        onConfirm={() => draft && submitMut.mutate({ so: draft, post: !approvalEnabled })}
       />
     </>
   );

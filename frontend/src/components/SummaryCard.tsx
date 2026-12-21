@@ -11,13 +11,16 @@ interface Props {
   color: string;
   bg: string;
   loading?: boolean;
+  /** แสดงแบบสีเทา (ฟีเจอร์ที่ปิดใช้งาน) */
+  muted?: boolean;
   onClick?: () => void;
 }
 
-export const SummaryCard = ({ title, subtitle, value, icon, color, bg, loading, onClick }: Props) => (
+export const SummaryCard = ({ title, subtitle, value, icon, color, bg, loading, muted, onClick }: Props) => (
   <Card
     className={`summary-card${onClick ? ' summary-card--clickable' : ''}`}
     onClick={onClick}
+    style={muted ? { background: '#F8FAFC' } : undefined}
     styles={{ body: { padding: 18 } }}
     role={onClick ? 'button' : undefined}
     tabIndex={onClick ? 0 : undefined}
@@ -41,7 +44,7 @@ export const SummaryCard = ({ title, subtitle, value, icon, color, bg, loading, 
       {loading ? (
         <Skeleton.Input active size="small" style={{ width: 60 }} />
       ) : (
-        <Typography.Text style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.1, color: '#111827' }}>{formatNumber(value)}</Typography.Text>
+        <Typography.Text style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.1, color: muted ? '#94A3B8' : '#111827' }}>{formatNumber(value)}</Typography.Text>
       )}
       <Typography.Text style={{ display: 'block', fontWeight: 600, marginTop: 4 }}>{title}</Typography.Text>
       {subtitle && (

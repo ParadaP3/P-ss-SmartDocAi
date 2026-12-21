@@ -10,7 +10,9 @@ export type AuditAction =
   | 'APPROVE'
   | 'REJECT'
   | 'RETURN'
+  | 'AUTO_APPROVED'
   | 'POST_SAP'
+  | 'VERIFY_SAP'
   | 'RETRY'
   | 'SETTINGS';
 

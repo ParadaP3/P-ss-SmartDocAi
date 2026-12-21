@@ -1,3 +1,5 @@
+import type { DocumentStatus } from './document';
+
 export type JobType = 'DOCUMENT_QUEUE' | 'AI_EXTRACTION' | 'MASTER_DATA_MAPPING' | 'VALIDATION' | 'SAP_POSTING';
 
 export type JobStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'RETRY_WAIT' | 'POSTING_UNKNOWN';
@@ -19,4 +21,15 @@ export interface ProcessingJob {
   completedAt?: string;
   errorMessage?: string;
   logs: ProcessingLog[];
+  /** (Mock) เวลาที่ตัวจำลอง workflow จะทำขั้นถัดไป — ไม่มีค่า = งานหยุดนิ่ง */
+  nextAt?: string;
+}
+
+/** ผลการส่ง SAP ที่ให้ตัวจำลองสร้าง */
+export type PostingOutcome = 'COMPLETED' | 'ERROR' | 'POSTING_UNKNOWN';
+
+export interface ProcessingJobRow extends ProcessingJob {
+  documentStatus?: DocumentStatus;
+  /** เหตุผลที่ Retry ไม่ได้ (ไม่มีค่า = Retry ได้) */
+  retryBlockedReason?: string;
 }
