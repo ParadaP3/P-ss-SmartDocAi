@@ -47,7 +47,29 @@ export const DocumentViewer = ({ url, fileName, fileType }: Props) => {
   const [imgRatio, setImgRatio] = useState(1.3);
   const [imgError, setImgError] = useState(false);
 
+  /** ไฟล์ PDF ที่โหลดแล้ว (blob ว่าง = โหลดไม่สำเร็จ) เก็บคู่กับ url เพื่อไม่ให้แสดงไฟล์ของเอกสารก่อนหน้า */
+  const [loaded, setLoaded] = useState<{ url: string; blob?: Blob }>();
+
   const pdf = url ? isPdf(url, fileType) : false;
+  const pdfFile = loaded?.url === url ? loaded : undefined;
+
+  // โหลดไฟล์เองแทนการส่ง url ให้ pdf.js เพราะ pdf.js จะโยน "Worker was terminated" ถ้าออกจากหน้าก่อนโหลดเสร็จ
+  useEffect(() => {
+    if (!url || !pdf) return;
+    const ctrl = new AbortController();
+    fetch(url, { signal: ctrl.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.blob();
+      })
+      .then((blob) => {
+        if (!ctrl.signal.aborted) setLoaded({ url, blob });
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setLoaded({ url });
+      });
+    return () => ctrl.abort();
+  }, [url, pdf]);
 
   useEffect(() => {
     const el = areaRef.current;
@@ -142,9 +164,13 @@ export const DocumentViewer = ({ url, fileName, fileType }: Props) => {
       <div ref={areaRef} style={{ flex: 1, overflow: 'auto', padding: PAD }}>
         {!url ? (
           <EmptyState title="ไม่มีไฟล์เอกสารต้นฉบับ" description="เอกสารนี้ไม่มีไฟล์ตัวอย่างในระบบจำลอง" />
+        ) : pdf && !pdfFile ? (
+          <LoadingState tip="กำลังโหลดเอกสาร..." />
+        ) : pdf && !pdfFile?.blob ? (
+          <ErrorState title="ไม่สามารถเปิดไฟล์ PDF ได้" />
         ) : pdf ? (
           <Document
-            file={url}
+            file={pdfFile?.blob}
             onLoadSuccess={({ numPages: n }) => setNumPages(n)}
             loading={<LoadingState tip="กำลังโหลดเอกสาร..." />}
             error={<ErrorState title="ไม่สามารถเปิดไฟล์ PDF ได้" />}

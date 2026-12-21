@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
-import { Badge, Button, Card, Flex, List, Table, Tag, Typography } from 'antd';
+import { Badge, Button, Card, Flex, Table, Tag, Typography } from 'antd';
 import { ArrowRight, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { PendingTask, PoDocument, SalesOrder, SystemHealth, SystemStatusItem } from '@/types';
 import { EmptyState } from '@/components/EmptyState';
+import { ListRow } from '@/components/ListRow';
 import { StatusBadge } from '@/components/StatusBadge';
 import { PATHS } from '@/constants/routes';
 import { formatDate, formatDateTime, formatMoney, formatRelative } from '@/utils/format';
@@ -83,27 +84,21 @@ export const PendingTasks = ({ data }: { data: PendingTask[] }) => {
       {data.length === 0 ? (
         <EmptyState compact title="ไม่มีงานค้าง" description="งานที่ต้องดำเนินการของคุณจะแสดงที่นี่" />
       ) : (
-        <List
-          dataSource={data}
-          renderItem={(t) => (
-            <List.Item
-              style={{ cursor: 'pointer', paddingInline: 4 }}
-              onClick={() => navigate(t.link)}
-              extra={<ArrowRight size={16} color="#9CA3AF" />}
-            >
-              <List.Item.Meta
-                title={<Typography.Text style={{ fontSize: 13 }}>{t.title}</Typography.Text>}
-                description={
-                  <Flex gap={8} align="center" wrap>
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>{t.documentId}</Typography.Text>
-                    <StatusBadge status={t.status} size="small" />
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>{formatRelative(t.createdAt)}</Typography.Text>
-                  </Flex>
-                }
-              />
-            </List.Item>
-          )}
-        />
+        data.map((t) => (
+          <ListRow
+            key={t.id}
+            onClick={() => navigate(t.link)}
+            extra={<ArrowRight size={16} color="#9CA3AF" />}
+            title={<Typography.Text style={{ fontSize: 13 }}>{t.title}</Typography.Text>}
+            description={
+              <Flex gap={8} align="center" wrap>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>{t.documentId}</Typography.Text>
+                <StatusBadge status={t.status} size="small" />
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>{formatRelative(t.createdAt)}</Typography.Text>
+              </Flex>
+            }
+          />
+        ))
       )}
     </Card>
   );
@@ -117,23 +112,21 @@ const HEALTH: Record<SystemHealth, { color: string; label: string; icon: ReactNo
 
 export const SystemStatus = ({ data }: { data: SystemStatusItem[] }) => (
   <Card title="System Status" extra={<Tag>Mock</Tag>} style={{ height: '100%' }} styles={{ body: { paddingTop: 4 } }}>
-    <List
-      dataSource={data}
-      renderItem={(s) => (
-        <List.Item style={{ paddingInline: 4 }}>
-          <List.Item.Meta
-            title={<Typography.Text style={{ fontSize: 13 }}>{s.name}</Typography.Text>}
-            description={
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {[s.latencyMs !== undefined ? `${s.latencyMs} ms` : null, s.note].filter(Boolean).join(' · ') || '-'}
-              </Typography.Text>
-            }
-          />
+    {data.map((s) => (
+      <ListRow
+        key={s.key}
+        title={<Typography.Text style={{ fontSize: 13 }}>{s.name}</Typography.Text>}
+        description={
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {[s.latencyMs !== undefined ? `${s.latencyMs} ms` : null, s.note].filter(Boolean).join(' · ') || '-'}
+          </Typography.Text>
+        }
+        extra={
           <Tag color={HEALTH[s.status].color} icon={HEALTH[s.status].icon} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, margin: 0 }}>
             {HEALTH[s.status].label}
           </Tag>
-        </List.Item>
-      )}
-    />
+        }
+      />
+    ))}
   </Card>
 );

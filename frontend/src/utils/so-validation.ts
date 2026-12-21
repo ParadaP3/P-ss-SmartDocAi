@@ -10,6 +10,7 @@ import type {
   ValidationResult,
 } from '@/types';
 import { VAT_GROUPS, WAREHOUSES } from '@/constants/sap';
+import { customerMappingFor, itemMappingFor } from './mapping';
 import { calcTotals, round2 } from './so-calc';
 
 export interface ValidationContext {
@@ -55,9 +56,13 @@ export const validateSalesOrder = (so: SalesOrder, ctx: ValidationContext): Vali
     const cust = ctx.customers.find((c) => c.cardCode === h.CardCode);
     if (!cust) add('CUSTOMER_MAPPING', 'ERROR', `ไม่พบ CardCode ${h.CardCode} ใน SAP Business Partner`, undefined, 'CardCode');
     else {
-      const mapping = ctx.customerMappings.find((m) => m.sapCardCode === h.CardCode);
-      if (!mapping) add('CUSTOMER_MAPPING', 'WARNING', `ยังไม่มี Customer Mapping สำหรับ ${h.CardCode}`, undefined, 'CardCode');
-      else if (mapping.status !== 'ACTIVE') add('CUSTOMER_MAPPING', 'WARNING', `Customer Mapping ของ ${h.CardCode} สถานะ ${mapping.status}`, undefined, 'CardCode');
+      // Mapping ผูกกับชื่อลูกค้าตามเอกสาร ไม่ใช่ CardName ที่ผู้ใช้อาจแก้แล้ว
+      const nameInDoc = ctx.documents.find((d) => d.id === so.documentId)?.customerName ?? h.CardName;
+      const mapping = customerMappingFor(ctx.customerMappings, nameInDoc);
+      if (!mapping) add('CUSTOMER_MAPPING', 'WARNING', `ยังไม่มี Customer Mapping สำหรับ "${nameInDoc}"`, undefined, 'CardCode');
+      else if (mapping.status !== 'ACTIVE') add('CUSTOMER_MAPPING', 'WARNING', `Customer Mapping ของ "${nameInDoc}" สถานะ ${mapping.status}`, undefined, 'CardCode');
+      else if (mapping.sapCardCode !== h.CardCode)
+        add('CUSTOMER_MAPPING', 'WARNING', `CardCode ${h.CardCode} ไม่ตรงกับ Customer Mapping (${mapping.sapCardCode})`, undefined, 'CardCode');
       if (h.CardName !== cust.cardName) add('CUSTOMER_MAPPING', 'WARNING', `CardName ไม่ตรงกับ SAP (${cust.cardName})`, undefined, 'CardName');
     }
   }
@@ -67,12 +72,18 @@ export const validateSalesOrder = (so: SalesOrder, ctx: ValidationContext): Vali
 
   // 2. Item Mapping
   if (!so.lines.length) add('ITEM_MAPPING', 'ERROR', 'ไม่มีรายการสินค้า');
+  const customerId = ctx.customers.find((c) => c.cardCode === h.CardCode)?.id ?? ctx.documents.find((d) => d.id === so.documentId)?.customerId;
   so.lines.forEach((l) => {
     if (!l.ItemCode) add('ITEM_MAPPING', 'ERROR', `${ln(l.LineNum)}: ยังไม่ได้ระบุ ItemCode (Mapping ไม่สำเร็จ)`, l.LineNum, 'ItemCode');
     else if (!ctx.items.some((i) => i.itemCode === l.ItemCode))
       add('ITEM_MAPPING', 'ERROR', `${ln(l.LineNum)}: ไม่พบ ItemCode ${l.ItemCode} ใน SAP`, l.LineNum, 'ItemCode');
-    else if (l.CustomerItemCode && !ctx.itemMappings.some((m) => m.customerItemCode === l.CustomerItemCode && m.sapItemCode === l.ItemCode && m.status === 'ACTIVE'))
-      add('ITEM_MAPPING', 'WARNING', `${ln(l.LineNum)}: ยังไม่มี Item Mapping ที่ Active สำหรับ ${l.CustomerItemCode} → ${l.ItemCode}`, l.LineNum, 'ItemCode');
+    else if (l.CustomerItemCode) {
+      const m = itemMappingFor(ctx.itemMappings, customerId, l.CustomerItemCode);
+      if (!m) add('ITEM_MAPPING', 'WARNING', `${ln(l.LineNum)}: ยังไม่มี Item Mapping สำหรับ ${l.CustomerItemCode}`, l.LineNum, 'ItemCode');
+      else if (m.status !== 'ACTIVE') add('ITEM_MAPPING', 'WARNING', `${ln(l.LineNum)}: Item Mapping ของ ${l.CustomerItemCode} สถานะ ${m.status}`, l.LineNum, 'ItemCode');
+      else if (m.sapItemCode !== l.ItemCode)
+        add('ITEM_MAPPING', 'WARNING', `${ln(l.LineNum)}: ItemCode ${l.ItemCode} ไม่ตรงกับ Item Mapping (${m.sapItemCode})`, l.LineNum, 'ItemCode');
+    }
   });
 
   // 3. Quantity

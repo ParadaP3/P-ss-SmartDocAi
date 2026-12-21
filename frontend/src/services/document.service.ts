@@ -1,7 +1,7 @@
 import dayjs from 'dayjs';
 import type { DocumentQuery, Paginated, PoDocument, UploadDocumentRequest } from '@/types';
 import { mockStore } from '@/mocks/store';
-import { enqueueDocument, pushAudit, retryJob } from '@/mocks/workflow';
+import { enqueueDocument, pushAudit, retryBlockedReason, retryJob } from '@/mocks/workflow';
 import { USE_MOCK } from './config';
 import { http, unwrap } from './http';
 import { addAudit, currentUsername, delay, notFound, paginate } from './mock-utils';
@@ -75,7 +75,14 @@ export const documentService = {
   /** URL สำหรับแสดงไฟล์: ไฟล์ที่อัปโหลดในเซสชันนี้ หรือไฟล์ตัวอย่างของ Mock */
   fileUrl: (doc: PoDocument): string | undefined => localFileUrls.get(doc.id) ?? doc.sampleFileUrl,
 
-  canRetry: (doc: PoDocument) => RETRYABLE.includes(doc.status),
+  /** เหตุผลที่ Retry ไม่ได้ (ไม่มีค่า = Retry ได้) */
+  retryBlockedReason(doc: PoDocument): string | undefined {
+    if (!RETRYABLE.includes(doc.status)) return `Retry ได้เฉพาะสถานะ ${RETRYABLE.join(', ')}`;
+    if (!USE_MOCK) return undefined;
+    const db = mockStore.get();
+    const job = db.processingJobs.find((j) => j.documentId === doc.id);
+    return job?.status === 'FAILED' ? retryBlockedReason(db, job) : undefined;
+  },
 
   async retry(id: string): Promise<PoDocument> {
     if (!USE_MOCK) return unwrap(http.post(`/documents/${id}/retry`));

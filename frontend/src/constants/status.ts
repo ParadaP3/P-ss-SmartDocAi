@@ -41,6 +41,9 @@ export const STATUS_CONFIG: Record<DocumentStatus, StatusStyle> = {
 
 export const ALL_STATUSES = Object.keys(STATUS_CONFIG) as DocumentStatus[];
 
+/** สถานะที่ยังแก้ไขข้อมูล SO ได้ (หลัง Submit/Approve ห้ามแก้ไขโดยตรง) */
+export const EDITABLE_STATUSES: DocumentStatus[] = ['EXTRACTED', 'NEED_MAPPING', 'MAPPED', 'VALIDATED', 'PENDING_REVIEW', 'NEED_REVIEW'];
+
 /** กลุ่มสถานะสำหรับ Summary Card / Filter */
 export type StatusGroup = 'total' | 'processing' | 'pendingReview' | 'pendingApproval' | 'completed' | 'error';
 

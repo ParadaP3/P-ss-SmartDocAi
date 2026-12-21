@@ -30,8 +30,9 @@ export const DataTable = <T extends object>({
 }: Props<T>) => (
   <Card styles={{ body: { padding: 0 } }}>
     {(toolbar || actions) && (
-      <Flex justify="space-between" align="center" wrap gap={12} style={{ padding: 16, borderBottom: '1px solid #F0F0F0' }}>
-        <div style={{ flex: 1, minWidth: 0 }}>{toolbar}</div>
+      <Flex justify="space-between" align="flex-start" wrap gap={12} style={{ padding: 16, borderBottom: '1px solid #F0F0F0' }}>
+        {/* basis 260px: จอแคบให้ปุ่มตกไปบรรทัดถัดไป แทนการบีบตัวกรอง */}
+        <div style={{ flex: '1 1 260px', minWidth: 0 }}>{toolbar}</div>
         {actions && (
           <Flex gap={8} wrap>
             {actions}

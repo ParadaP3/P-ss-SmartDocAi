@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { App, Button, Card, Col, Flex, Row, Typography } from 'antd';
 import { FileStack } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { PoDocument } from '@/types';
 import { EmptyState } from '@/components/EmptyState';
@@ -9,15 +10,16 @@ import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
 import { PATHS } from '@/constants/routes';
 import { documentService } from '@/services/document.service';
+import { settingsService } from '@/services/settings.service';
 import { formatFileSize } from '@/utils/format';
-
-const ACCEPT = ['pdf', 'jpg', 'jpeg', 'png'];
-const MAX_MB = 20;
 
 /** SCREEN 03 — Upload Document */
 const UploadPage = () => {
   const navigate = useNavigate();
   const { message } = App.useApp();
+  const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: settingsService.get });
+  const accept = (settings?.document.allowedFileTypes ?? ['PDF', 'JPG', 'JPEG', 'PNG']).map((t) => t.toLowerCase());
+  const maxMb = settings?.document.maxFileSizeMb ?? 20;
   const [uploaded, setUploaded] = useState<PoDocument[]>([]);
 
   const checkDuplicate = async (sha: string) => {
@@ -43,8 +45,9 @@ const UploadPage = () => {
         <Col xs={24} xl={16}>
           <Card>
             <FileUploader<PoDocument>
-              accept={ACCEPT}
-              maxSizeMb={MAX_MB}
+              accept={accept}
+              maxSizeMb={maxMb}
+              disabled={!settings}
               checkDuplicate={checkDuplicate}
               onUpload={upload}
               onUploaded={(doc) => {
@@ -86,8 +89,8 @@ const UploadPage = () => {
           <Card title="ข้อกำหนดไฟล์" style={{ marginTop: 16 }}>
             <Typography.Paragraph style={{ marginBottom: 0 }}>
               <ul style={{ paddingInlineStart: 18, margin: 0 }}>
-                <li>รองรับ PDF, JPG, JPEG และ PNG</li>
-                <li>ขนาดไม่เกิน {MAX_MB} MB ต่อไฟล์</li>
+                <li>รองรับ {accept.map((a) => a.toUpperCase()).join(', ')}</li>
+                <li>ขนาดไม่เกิน {maxMb} MB ต่อไฟล์</li>
                 <li>ระบบตรวจไฟล์ซ้ำด้วย SHA256 ทั้งไฟล์ที่เลือกและเอกสารในระบบ</li>
                 <li>เอกสารที่อัปโหลดสำเร็จจะมีสถานะ QUEUED เพื่อรอประมวลผล</li>
               </ul>

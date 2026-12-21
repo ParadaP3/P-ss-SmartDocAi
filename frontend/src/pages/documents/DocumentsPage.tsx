@@ -166,7 +166,8 @@ const DocumentsPage = () => {
       width: 150,
       render: (_, r) => {
         const reviewable = REVIEW_QUEUE_STATUSES.includes(r.status);
-        const retryable = documentService.canRetry(r);
+        const retryBlocked = documentService.retryBlockedReason(r);
+        const retryable = !retryBlocked;
         return (
           <Space size={4}>
             <Tooltip title="View Document">
@@ -193,7 +194,7 @@ const DocumentsPage = () => {
               onOpenChange={(open) => setConfirmingId(open ? r.id : null)}
               onConfirm={() => retry.mutateAsync(r.id)}
             >
-              <Tooltip open={confirmingId === r.id ? false : undefined} title={retryable ? 'Retry Processing' : 'Retry ได้เฉพาะสถานะ ERROR, RETRY_WAIT, NEED_MAPPING'}>
+              <Tooltip open={confirmingId === r.id ? false : undefined} title={retryBlocked ?? 'Retry Processing'}>
                 <Button
                   size="small"
                   icon={<RotateCw size={14} />}

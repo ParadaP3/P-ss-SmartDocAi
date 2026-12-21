@@ -1,6 +1,8 @@
-import { Avatar, Badge, Breadcrumb, Button, Dropdown, Flex, Grid, List, Popover, Space, Tag, Tooltip, Typography } from 'antd';
+import { Avatar, Badge, Breadcrumb, Button, Dropdown, Flex, Grid, Popover, Space, Tag, Tooltip, Typography } from 'antd';
 import { Bell, ChevronDown, Home, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, RotateCcw, User as UserIcon } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { EmptyState } from '@/components/EmptyState';
+import { ListRow } from '@/components/ListRow';
 import { findPageByPath, PATHS } from '@/constants/routes';
 import { ROLE_COLOR, ROLE_LABEL } from '@/constants/roles';
 import { useAuth } from '@/contexts/AuthContext';
@@ -46,30 +48,25 @@ export const Header = ({ collapsed, onToggle }: Props) => {
           อ่านทั้งหมด
         </Button>
       </Flex>
-      <List
-        size="small"
-        dataSource={notifications}
-        locale={{ emptyText: 'ไม่มีการแจ้งเตือน' }}
-        renderItem={(n) => (
-          <List.Item
-            style={{ cursor: n.link ? 'pointer' : 'default', paddingInline: 4, opacity: n.read ? 0.65 : 1 }}
-            onClick={() => n.link && navigate(n.link)}
-          >
-            <List.Item.Meta
-              avatar={<span style={{ display: 'block', width: 8, height: 8, marginTop: 8, borderRadius: '50%', background: NOTI_COLOR[n.type] }} />}
+      <div style={{ maxHeight: '60vh', overflow: 'auto' }}>
+        {notifications.length === 0 && <EmptyState compact title="ไม่มีการแจ้งเตือน" />}
+        {notifications.map((n) => (
+          <div key={n.id} style={{ opacity: n.read ? 0.65 : 1 }}>
+            <ListRow
+              onClick={n.link ? () => navigate(n.link!) : undefined}
+              leading={<span style={{ flex: '0 0 8px', height: 8, borderRadius: '50%', background: NOTI_COLOR[n.type] }} />}
               title={<Typography.Text strong={!n.read}>{n.title}</Typography.Text>}
               description={
-                <>
-                  <div>{n.description}</div>
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {formatRelative(n.createdAt)}
-                  </Typography.Text>
-                </>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {n.description}
+                  <br />
+                  {formatRelative(n.createdAt)}
+                </Typography.Text>
               }
             />
-          </List.Item>
-        )}
-      />
+          </div>
+        ))}
+      </div>
     </div>
   );
 

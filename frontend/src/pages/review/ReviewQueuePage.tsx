@@ -9,12 +9,15 @@ import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
 import { PATHS } from '@/constants/routes';
 import { reviewService } from '@/services/review.service';
+import { settingsService } from '@/services/settings.service';
 import { formatDateTime, formatMoney } from '@/utils/format';
 
 /** SO Review — รายการเอกสารที่รอตรวจสอบ (เมื่อไม่ได้ระบุ documentId) */
 const ReviewQueuePage = () => {
   const navigate = useNavigate();
   const { data = [], isLoading, isError, error, refetch, isFetching } = useQuery({ queryKey: ['review-queue'], queryFn: reviewService.listQueue });
+  const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: settingsService.get });
+  const threshold = settings?.ai.confidenceThreshold ?? 85;
   const open = (d: PoDocument) => navigate(`${PATHS.review}/${d.id}`);
 
   return (
@@ -55,7 +58,7 @@ const ReviewQueuePage = () => {
                 dataIndex: 'aiConfidence',
                 width: 140,
                 render: (v?: number) =>
-                  v === undefined ? '-' : <Progress percent={v} size="small" strokeColor={v < 85 ? '#EA8A0C' : '#16A34A'} format={(p) => `${p}%`} />,
+                  v === undefined ? '-' : <Progress percent={v} size="small" strokeColor={v < threshold ? '#EA8A0C' : '#16A34A'} format={(p) => `${p}%`} />,
               },
               { title: 'Upload Date', dataIndex: 'uploadedAt', width: 150, render: (v: string) => formatDateTime(v) },
               { title: 'Status', dataIndex: 'status', width: 160, render: (s: PoDocument['status']) => <StatusBadge status={s} /> },

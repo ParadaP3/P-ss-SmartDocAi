@@ -43,6 +43,21 @@ const ITEMS = [
   { code: 'SF-6001', name: 'Nitrile gloves (100 pcs)', th: 'ถุงมือไนไตรล์ (100 ชิ้น)', uom: 'BOX', price: 260 },
   { code: 'SF-6002', name: 'Face mask 3-ply (50 pcs)', th: 'หน้ากากอนามัย (50 ชิ้น)', uom: 'BOX', price: 85 },
   { code: 'SV-9001', name: 'Delivery service', th: 'ค่าบริการขนส่ง', uom: 'JOB', price: 500 },
+  { code: 'FG-1004', name: 'Self-drilling screw #8 x 1 in.', uom: 'BOX', price: 145 },
+  { code: 'FG-1005', name: 'Plastic wall plug #7 (100 pcs)', uom: 'BOX', price: 40 },
+  { code: 'FG-2003', name: 'PVC elbow 90 deg 1/2 in.', uom: 'PCS', price: 9.5 },
+  { code: 'FG-2004', name: 'PVC ball valve 1/2 in.', uom: 'PCS', price: 55 },
+  { code: 'FG-3003', name: 'Double socket outlet, grounded', uom: 'PCS', price: 78 },
+  { code: 'FG-3004', name: 'LED bulb 12W', uom: 'PCS', price: 65 },
+  { code: 'FG-3005', name: 'Cable trunking 25 x 25 mm 2 m', uom: 'PCS', price: 48 },
+  { code: 'PK-4004', name: 'Corrugated box 3-ply size B', uom: 'PCS', price: 14 },
+  { code: 'PK-4005', name: 'Bubble wrap 65 cm x 100 m', uom: 'ROLL', price: 390 },
+  { code: 'CH-5003', name: 'Hand wash 5 L', uom: 'GAL', price: 285 },
+  { code: 'CH-5004', name: 'Multi-purpose lubricant 400 ml', uom: 'BTL', price: 135 },
+  { code: 'SF-6003', name: 'Safety helmet', uom: 'PCS', price: 190 },
+  { code: 'SF-6004', name: 'Safety glasses', uom: 'PCS', price: 75 },
+  { code: 'SF-6005', name: 'Safety shoes', uom: 'SET', price: 890 },
+  { code: 'SV-9002', name: 'Installation service', uom: 'JOB', price: 1200 },
 ];
 
 /** n = ลำดับเอกสาร (DOC-2026-000n), type, customer index, lines [itemIdx, qty] */
@@ -62,6 +77,21 @@ const DOCS = [
   { n: 13, type: 'pdf', c: 4, lines: [[10, 6], [11, 24]] },
   { n: 14, type: 'svg', c: 5, lines: [[10, 5]], blurry: true },
   { n: 15, type: 'pdf', c: 2, lines: [[7, 300], [9, 10]] },
+  { n: 16, type: 'pdf', c: 7, lines: [[24, 20], [25, 48]] },
+  { n: 17, type: 'pdf', c: 3, lines: [[17, 200], [18, 60]] },
+  { n: 18, type: 'pdf', c: 5, lines: [[19, 80], [20, 120], [21, 50]] },
+  { n: 19, type: 'pdf', c: 8, lines: [[22, 1500], [23, 12]] },
+  { n: 20, type: 'pdf', c: 9, lines: [[26, 30], [27, 60]] },
+  { n: 21, type: 'pdf', c: 0, lines: [[15, 40], [16, 60]] },
+  { n: 22, type: 'pdf', c: 6, lines: [[15, 25], [1, 30]] },
+  { n: 23, type: 'pdf', c: 4, lines: [[24, 16], [12, 40]] },
+  { n: 24, type: 'pdf', c: 1, lines: [[18, 45], [17, 150], [29, 1]] },
+  { n: 25, type: 'pdf', c: 5, lines: [[28, 12], [26, 24]] },
+  { n: 26, type: 'pdf', c: 2, lines: [[22, 800], [23, 6]] },
+  { n: 27, type: 'pdf', c: 6, lines: [[15, 30], [16, 45], [0, 12]] },
+  { n: 28, type: 'pdf', c: 3, lines: [[18, 30], [3, 60]] },
+  { n: 29, type: 'pdf', c: 7, lines: [[25, 24]] },
+  { n: 30, type: 'pdf', c: 4, lines: [[24, 16], [12, 40]], po: 23 },
 ];
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -131,7 +161,7 @@ const buildPdf = (pages) => {
 
 const pdfFor = (doc) => {
   const c = CUSTOMERS[doc.c];
-  const po = poNo(c, doc.n);
+  const po = poNo(c, doc.po ?? doc.n); // po = ใช้เลข PO เดียวกับเอกสารอื่น (เคส DUPLICATE)
   const t = totals(doc.lines);
 
   const p1 = new Canvas();

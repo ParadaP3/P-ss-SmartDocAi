@@ -14,7 +14,11 @@ const ApprovalCenterPage = lazy(() => import('@/pages/approval/ApprovalCenterPag
 const ApprovalDetailPage = lazy(() => import('@/pages/approval/ApprovalDetailPage'));
 const SalesOrderHistoryPage = lazy(() => import('@/pages/sales-orders/SalesOrderHistoryPage'));
 const ProcessingMonitorPage = lazy(() => import('@/pages/administration/ProcessingMonitorPage'));
-const PlaceholderPage = lazy(() => import('@/pages/PlaceholderPage'));
+const CustomerMappingPage = lazy(() => import('@/pages/mapping/CustomerMappingPage'));
+const ItemMappingPage = lazy(() => import('@/pages/mapping/ItemMappingPage'));
+const AuditLogPage = lazy(() => import('@/pages/administration/AuditLogPage'));
+const UserManagementPage = lazy(() => import('@/pages/administration/UserManagementPage'));
+const SettingsPage = lazy(() => import('@/pages/administration/SettingsPage'));
 const ReviewQueuePage = lazy(() => import('@/pages/review/ReviewQueuePage'));
 const SoReviewPage = lazy(() => import('@/pages/review/SoReviewPage'));
 
@@ -24,7 +28,7 @@ const guard = (page: PageKey, el: ReactNode) => (
   </RequireRole>
 );
 
-/** Route ครบทั้ง 13 หน้าจอ — หน้าที่ยังไม่ทำแสดง Placeholder */
+/** Route ครบทั้ง 13 หน้าจอ */
 export const AppRoutes = () => (
   <Routes>
     <Route path={PATHS.login} element={<LoginPage />} />
@@ -44,12 +48,12 @@ export const AppRoutes = () => (
       <Route path={PATHS.approval} element={guard('approval', <ApprovalCenterPage />)} />
       <Route path={`${PATHS.approval}/:documentId`} element={guard('approval', <ApprovalDetailPage />)} />
       <Route path={PATHS.salesOrders} element={guard('salesOrders', <SalesOrderHistoryPage />)} />
-      <Route path={PATHS.customerMapping} element={guard('customerMapping', <PlaceholderPage />)} />
-      <Route path={PATHS.itemMapping} element={guard('itemMapping', <PlaceholderPage />)} />
+      <Route path={PATHS.customerMapping} element={guard('customerMapping', <CustomerMappingPage />)} />
+      <Route path={PATHS.itemMapping} element={guard('itemMapping', <ItemMappingPage />)} />
       <Route path={PATHS.processing} element={guard('processing', <ProcessingMonitorPage />)} />
-      <Route path={PATHS.auditLog} element={guard('auditLog', <PlaceholderPage />)} />
-      <Route path={PATHS.users} element={guard('users', <PlaceholderPage />)} />
-      <Route path={PATHS.settings} element={guard('settings', <PlaceholderPage />)} />
+      <Route path={PATHS.auditLog} element={guard('auditLog', <AuditLogPage />)} />
+      <Route path={PATHS.users} element={guard('users', <UserManagementPage />)} />
+      <Route path={PATHS.settings} element={guard('settings', <SettingsPage />)} />
       <Route path="*" element={<NotFoundPage />} />
     </Route>
   </Routes>

@@ -12,6 +12,8 @@ export const processingService = {
     const db = mockStore.get();
     return db.processingJobs.map((j) => ({
       ...j,
+      // ใช้ค่าปัจจุบันจาก Settings ให้ตรงกับเกณฑ์ที่ใช้บล็อก Retry
+      maxRetry: db.settings.retry.maxRetryCount,
       documentStatus: db.documents.find((d) => d.id === j.documentId)?.status,
       retryBlockedReason: retryBlockedReason(db, j),
     }));

@@ -66,7 +66,7 @@ const ProcessingMonitorPage = () => {
     mutationFn: (v: { id: string; found: boolean }) => processingService.verifyPosting(v.id, v.found),
     onSuccess: (_, v) => {
       setVerifyId(null);
-      message.success(v.found ? 'บันทึกแล้ว: พบ SO ใน SAP เอกสารเปลี่ยนเป็น COMPLETED' : 'บันทึกแล้ว: ไม่พบ SO ใน SAP สามารถ Retry ได้');
+      message.success(v.found ? 'บันทึกแล้ว: พบ SO ใน SAP เอกสารเปลี่ยนเป็น COMPLETED' : 'บันทึกแล้ว: ไม่พบ SO ใน SAP');
     },
     onError: (e) => message.error(errorText(e, 'บันทึกผลไม่สำเร็จ')),
   });

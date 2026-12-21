@@ -88,6 +88,19 @@ body {
   transform: translateY(-2px);
 }
 
+.list-row {
+  padding: 10px 4px;
+}
+.list-row + .list-row {
+  border-top: 1px solid #eef1f5;
+}
+.list-row--clickable {
+  cursor: pointer;
+}
+.list-row--clickable:hover {
+  background: #f8fafc;
+}
+
 .login-page {
   min-height: 100vh;
   display: grid;

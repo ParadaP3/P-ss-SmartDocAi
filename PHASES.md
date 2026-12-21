@@ -87,8 +87,12 @@ Frontend จะถูกสร้างในโฟลเดอร์ใหม�
 - SCREEN 07 Sales Order History ครบ columns/features
 - SCREEN 10 Processing Monitor 4 tabs, retry failed job, POSTING_UNKNOWN ห้าม retry ตรง
 - AuditTimeline component สำหรับประวัติ
+- เปิด/ปิด Approval ตาม SPEC SCREEN 06 หัวข้อ "Approval On/Off": ค่า approvalEnabled ใน Shared Mock Store (ค่าเริ่มต้น = เปิด) สวิตช์ลัดที่ Approval Center เฉพาะ Admin พร้อมยืนยัน+เหตุผล+Audit Log
+  - ปิดแล้ว SO Review ใช้ปุ่ม Confirm & Post → APPROVED (Approved By = AUTO) → Posting Queue ทันที ยังห้ามมี Validation ERROR
+  - แสดงแถบเตือนใน Approval Center, Tag "Approval: ปิด" ที่ Header, Tag "อนุมัติอัตโนมัติ" ใน SO History
+  - เอกสารที่ PENDING_APPROVAL ค้างอยู่ก่อนปิด ยังต้องอนุมัติตามปกติ
 
-จบแล้วรัน npm run build ครั้งเดียวและแก้ error จนผ่าน สรุปเป็นภาษาไทยสั้น ๆ พร้อมขั้นตอนทดลอง workflow Upload → Review → Approve → SO History
+จบแล้วรัน npm run build ครั้งเดียวและแก้ error จนผ่าน สรุปเป็นภาษาไทยสั้น ๆ พร้อมขั้นตอนทดลอง workflow Upload → Review → Approve → SO History ทั้งแบบเปิดและปิด Approval
 ```
 
 ## Phase 5 — Master Data + Administration + ปิดงาน
@@ -101,6 +105,7 @@ Frontend จะถูกสร้างในโฟลเดอร์ใหม�
 - SCREEN 11 Audit Log (search, filter, timeline, export)
 - SCREEN 12 User Management + Permission Matrix
 - SCREEN 13 Settings 7 tabs ใช้ค่าจำลองทั้งหมด secret fields แสดงแบบ masked
+- Tab Approval Rules ใช้สวิตช์ Enable Approval ที่ผูกกับค่า approvalEnabled เดิมจาก Phase 4 (ห้ามสร้างค่าซ้ำ)
 - เพิ่ม mock data ให้ครบจำนวนตาม SPEC ข้อ 10 (Documents 30, Items 30 ฯลฯ)
 - ตรวจ responsive (desktop/tablet/mobile) และ console error ทุกหน้า
 - สร้าง frontend/README.md วิธีติดตั้ง ใช้งาน บัญชี mock และข้อจำกัดด้านความปลอดภัย

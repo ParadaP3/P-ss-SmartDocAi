@@ -25,7 +25,7 @@ export const ChartCard = ({ title, subtitle, height = 260, empty, table, childre
       title={
         <div style={{ padding: '4px 0' }}>
           <div>{title}</div>
-          {subtitle && <div style={{ fontSize: 12, fontWeight: 400, color: '#6B7280' }}>{subtitle}</div>}
+          {subtitle && <div title={subtitle} style={{ overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 12, fontWeight: 400, color: '#6B7280' }}>{subtitle}</div>}
         </div>
       }
       extra={

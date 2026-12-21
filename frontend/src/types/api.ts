@@ -1,5 +1,6 @@
 import type { DocumentStatus, PoDocument } from './document';
-import type { Role } from './user';
+import type { AuditResult } from './audit';
+import type { Role, User } from './user';
 
 export interface ApiResponse<T> {
   success: boolean;
@@ -67,6 +68,24 @@ export interface AuditQuery extends PageQuery {
   action?: string;
   username?: string;
   documentId?: string;
+  result?: AuditResult;
   from?: string;
   to?: string;
 }
+
+export interface CustomerMappingRequest {
+  customerNameFromDocument: string;
+  customerTaxId: string;
+  sapCardCode: string;
+}
+
+export interface ItemMappingRequest {
+  customerId: string;
+  customerItemCode: string;
+  customerItemDescription: string;
+  sapItemCode: string;
+  uom: string;
+  conversionFactor: number;
+}
+
+export type UserRequest = Pick<User, 'username' | 'fullName' | 'email' | 'department' | 'role'>;

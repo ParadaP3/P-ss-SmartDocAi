@@ -90,7 +90,7 @@ export const StatusDistributionChart = ({ data }: { data: StatusDistributionPoin
         <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 32, left: 8, bottom: 0 }}>
           <CartesianGrid stroke={GRID} horizontal={false} />
           <XAxis type="number" tick={AXIS} tickLine={false} axisLine={false} allowDecimals={false} />
-          <YAxis type="category" dataKey="label" tick={AXIS} tickLine={false} axisLine={false} width={110} />
+          <YAxis type="category" dataKey="label" tick={AXIS} tickLine={false} axisLine={false} width={110} interval={0} />
           <Tooltip
             contentStyle={tooltipStyle}
             cursor={{ fill: 'rgba(30,58,95,0.06)' }}

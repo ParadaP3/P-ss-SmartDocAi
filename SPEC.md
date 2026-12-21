@@ -251,6 +251,8 @@ Buttons:
 
 ห้าม Submit for Approval หากมี Validation Error
 
+เมื่อปิด Approval (ดู "Approval On/Off" ใน SCREEN 06) ให้ปุ่ม Submit for Approval เปลี่ยนเป็น "Confirm & Post" พร้อม Confirmation Dialog ที่แจ้งว่าเอกสารจะถูกส่งเข้า Posting Queue ทันทีโดยไม่ผ่านผู้อนุมัติ ยังคงห้ามกดหากมี Validation Error
+
 สร้างตัวอย่าง Mock Data ที่ AI อ่าน Quantity ผิด เพื่อให้สามารถทดลองแก้ไขข้อมูลและคำนวณยอดรวมใหม่ได้จริง
 
 ### SCREEN 06 — Approval Center
@@ -284,6 +286,31 @@ Buttons:
 
 ห้ามแก้ไขข้อมูล SO หลังอนุมัติโดยตรง หากต้องแก้ไขให้ส่งกลับไปตรวจสอบและอนุมัติใหม่
 
+#### Approval On/Off
+
+ระบบต้องเปิดหรือปิดขั้นตอน Approval ได้ด้วยค่า `approvalEnabled` (ค่าเริ่มต้น = เปิด) เก็บใน Shared Mock Store / LocalStorage เป็นค่าเดียวที่ทุกหน้าใช้ร่วมกัน
+
+ผู้ที่เปลี่ยนค่าได้:
+- เฉพาะ Role Admin
+- สวิตช์อยู่ที่ Settings → Approval Rules (SCREEN 13) และมีสวิตช์ลัดที่หัวหน้า Approval Center สำหรับ Admin
+- ทุกครั้งที่เปลี่ยน ต้องมี Confirmation Dialog ระบุเหตุผล และบันทึก Audit Log (ผู้เปลี่ยน, วันเวลา, ค่าเดิม → ค่าใหม่, เหตุผล)
+
+เมื่อเปิด Approval (ค่าเริ่มต้น):
+- ทำงานตาม Workflow ปกติ SO Review → PENDING_APPROVAL → Approval Center → APPROVED → Posting Queue
+
+เมื่อปิด Approval:
+- SO Review กด "Confirm & Post" แล้วเอกสารเปลี่ยนเป็น APPROVED และเข้า Mock Posting Queue ทันที ไม่ผ่าน PENDING_APPROVAL
+- ยังต้องผ่าน Validation (ห้ามมี ERROR) และ Final Validation / Duplicate Check ก่อน Posting เหมือนเดิม
+- บันทึก Approved By = "AUTO (Approval ปิด)" พร้อมผู้กด Confirm & Post, วันเวลา, Snapshot และ Audit Log action = AUTO_APPROVED
+- Approval Center แสดงแถบแจ้งเตือนสีส้ม "ขณะนี้ปิดขั้นตอน Approval อยู่ เอกสารใหม่จะถูกส่งสร้าง SO โดยไม่ผ่านผู้อนุมัติ"
+- Header ของทุกหน้าแสดง Tag "Approval: ปิด" ให้เห็นชัด
+- Dashboard ซ่อนหรือเทาการ์ด Pending Approval พร้อมข้อความ "ปิด Approval อยู่"
+- เอกสารที่ค้างสถานะ PENDING_APPROVAL ก่อนปิด ยังอยู่ใน Approval Center และต้องอนุมัติตามปกติ ห้ามอนุมัติอัตโนมัติย้อนหลัง
+
+เมื่อเปิด Approval กลับมา:
+- เอกสารที่ Submit หลังจากนั้นกลับไปเข้า PENDING_APPROVAL ตามปกติ
+- เอกสารที่เข้า Posting Queue ไปแล้วระหว่างปิด ไม่ต้องย้อนกลับมาอนุมัติ
+
 ### SCREEN 07 — Sales Order History
 
 แสดงประวัติ Sales Order ที่สร้างใน SAP สำเร็จ
@@ -308,6 +335,9 @@ Features:
 - View Original PDF
 - View Approval History
 - View Posting Result
+- Filter ประเภทการอนุมัติ: Manual / Auto (Approval ปิด)
+
+SO ที่สร้างระหว่างปิด Approval ให้แสดง Tag "อนุมัติอัตโนมัติ" ในคอลัมน์ Approved By
 - Export Excel หรือ CSV
 
 ### SCREEN 08 — Customer Mapping
@@ -451,6 +481,11 @@ Fields:
 - Maximum Retry Count
 - Approval Configuration
 
+Tab Approval Rules:
+- Enable Approval (สวิตช์ เปิด/ปิด, ค่าเริ่มต้น = เปิด) ใช้ค่า `approvalEnabled` เดียวกับ SCREEN 06
+- แสดงผู้เปลี่ยนค่าล่าสุดและวันเวลา
+- เปลี่ยนค่าได้เฉพาะ Admin ต้องยืนยันพร้อมเหตุผลและบันทึก Audit Log
+
 ใช้ค่าจำลองทั้งหมด ห้ามใส่ Credential จริง และให้แสดง Secret Fields แบบ Masked
 
 ## 6. Document Status
@@ -502,6 +537,7 @@ Login
 - กรณี Approver ส่งกลับแก้ไข ให้กลับไป SO Review และต้องอนุมัติใหม่
 - กรณี Reject ให้เปลี่ยนสถานะเป็น REJECTED พร้อมเหตุผล
 - กรณี Processing Error ให้แสดงใน Processing Monitor
+- กรณีปิด Approval: SO Review → Confirm & Post → APPROVED (อนุมัติอัตโนมัติ) → Posting Queue โดยข้าม Approval Center
 
 ทุกขั้นตอนต้องเชื่อมโยง Mock Data ร่วมกัน ไม่ใช่แสดงข้อมูลแยกกันในแต่ละหน้า
 

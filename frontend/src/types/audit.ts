@@ -14,6 +14,7 @@ export type AuditAction =
   | 'POST_SAP'
   | 'VERIFY_SAP'
   | 'RETRY'
+  | 'USER'
   | 'SETTINGS';
 
 export type AuditResult = 'SUCCESS' | 'FAILED' | 'WARNING';

@@ -5,6 +5,7 @@ import { FileSearch, RotateCw } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { ApprovalListItem } from '@/types';
+import { ApprovalToggle } from '@/components/ApprovalToggle';
 import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
 import { SearchFilter, type SearchFilterValues } from '@/components/SearchFilter';
@@ -13,7 +14,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useApprovalConfig } from '@/hooks/useApprovalConfig';
 import { approvalService } from '@/services/approval.service';
 import { formatDateTime, formatMoney } from '@/utils/format';
-import { ApprovalToggle } from './ApprovalToggle';
 
 const ValidationTag = ({ v }: { v: ApprovalListItem['validation'] }) => {
   if (v.errors) return <Tag color="error">ERROR {v.errors}</Tag>;

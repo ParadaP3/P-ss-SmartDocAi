@@ -1,4 +1,5 @@
 import type { DocumentStatus, PoDocument, SalesOrder, ValidationResult } from '@/types';
+import { EDITABLE_STATUSES } from '@/constants/status';
 import { mockStore } from '@/mocks/store';
 import { approveAndEnqueue, contextOf, pushNotification } from '@/mocks/workflow';
 import { calcTotals, recalcLines } from '@/utils/so-calc';
@@ -7,9 +8,6 @@ import { hasValidationError, validateSalesOrder, type ValidationContext } from '
 import { USE_MOCK } from './config';
 import { http, unwrap } from './http';
 import { addAudit, currentUsername, delay, notFound } from './mock-utils';
-
-/** สถานะที่ยังแก้ไขข้อมูล SO ได้ (หลัง Submit/Approve ห้ามแก้ไขโดยตรง) */
-export const EDITABLE_STATUSES: DocumentStatus[] = ['EXTRACTED', 'NEED_MAPPING', 'MAPPED', 'VALIDATED', 'PENDING_REVIEW', 'NEED_REVIEW'];
 
 /** สถานะที่แสดงในรายการรอตรวจ */
 export const REVIEW_QUEUE_STATUSES: DocumentStatus[] = ['PENDING_REVIEW', 'NEED_REVIEW', 'NEED_MAPPING'];
@@ -128,7 +126,8 @@ export const reviewService = {
     const submitted: SalesOrder = { ...saved, status: 'PENDING_APPROVAL', updatedAt: now };
     writeSo(submitted);
     setDocStatus(so.documentId, 'PENDING_APPROVAL', { submittedBy: currentUsername(), submittedAt: now, documentTotal: so.originalDocumentTotal, returnReason: undefined, errorMessage: undefined });
-    mockStore.update((db) => pushNotification(db, { type: 'WARNING', title: 'มีเอกสารรออนุมัติ', description: `${so.documentId} ส่งโดย ${currentUsername()}`, link: '/approval' }));
+    if (mockStore.get().settings.notification.notifyOnPendingApproval)
+      mockStore.update((db) => pushNotification(db, { type: 'WARNING', title: 'มีเอกสารรออนุมัติ', description: `${so.documentId} ส่งโดย ${currentUsername()}`, link: '/approval' }));
     addAudit({ action: 'SUBMIT', documentId: so.documentId, result: 'SUCCESS', remark: `Grand Total ${saved.grandTotal}` });
     return submitted;
   },

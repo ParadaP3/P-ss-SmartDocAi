@@ -2,7 +2,7 @@
 
 > ไฟล์อ้างอิงหลักของโปรเจกต์ วางไว้ที่ `C:\Web\pass-mcp-server\PROJECT_CONTEXT.md`
 > อ่านคู่กับ `SPEC.md` (รายละเอียดหน้าจอ Frontend) และ `PHASES.md` (คำสั่ง Frontend Phase 1–5)
-> อัปเดตล่าสุด: 2026-12-18
+> อัปเดตล่าสุด: 2026-12-21
 
 ## 1. Overview
 
@@ -71,7 +71,7 @@ Employee / Approver
 
 **06 Web Review** — Split screen. ซ้าย: PDF ต้นฉบับจาก DB (zoom, rotate, page nav, download). ขวา: SO Header, Lines, Customer/Item Mapping, ช่องแก้ไข, Validation Result, Summary, Difference Amount. แก้แล้วต้องคำนวณยอดและ validate ใหม่ บันทึกก่อน/หลังแก้ พร้อม username, วันเวลา, document version. ปุ่ม: Save Draft, Validate, Reset Changes, Reject Document, Submit for Approval. ข้อมูลขั้นนี้อยู่ใน PASS DB เท่านั้น ยังไม่ใช่ SAP SO หรือ SAP Draft
 
-**07 Human Approval** — Approver เลือก Approve / Reject / Return for Correction. ก่อน approve ตรวจสิทธิ์, สถานะ, version, validation, เอกสารซ้ำ. บันทึก Approved By/Date, Approval Version, Snapshot, Comment. บันทึก Approval และ Posting Queue ใน transaction เดียวกัน. แก้ข้อมูลหลังอนุมัติ ต้องยกเลิกผลอนุมัติเดิมและขออนุมัติใหม่
+**07 Human Approval** — Approver เลือก Approve / Reject / Return for Correction. ก่อน approve ตรวจสิทธิ์, สถานะ, version, validation, เอกสารซ้ำ. บันทึก Approved By/Date, Approval Version, Snapshot, Comment. บันทึก Approval และ Posting Queue ใน transaction เดียวกัน. แก้ข้อมูลหลังอนุมัติ ต้องยกเลิกผลอนุมัติเดิมและขออนุมัติใหม่. **เปิด/ปิด Approval ได้** ผ่าน System Setting `approvalEnabled` (ค่าเริ่มต้น = เปิด, เปลี่ยนได้เฉพาะ Admin, บันทึก Audit Log). เมื่อปิด SO ที่ผ่าน Validation จะเป็น APPROVED แบบอัตโนมัติ (Approved By = AUTO) แล้วเข้า Posting Queue ทันที เอกสารที่ PENDING_APPROVAL อยู่แล้วยังต้องอนุมัติตามปกติ Backend ต้องตรวจค่านี้ฝั่ง Server เสมอ
 
 **08 SAP Posting** — Posting Worker ตรวจซ้ำ: Approved Status, Approval Version/Snapshot, Master Data, PO ซ้ำ, Integration ID, Posting History. ลำดับเรียก: `POST /Login` → `GET` Master Data / Existing Orders → `POST /Orders` → `POST /Logout`
 
@@ -148,7 +148,7 @@ NEW → QUEUED → PROCESSING → EXTRACTED → MAPPED → VALIDATED → PENDING
 ```
 Exception: `NEED_MAPPING`, `NEED_REVIEW`, `DUPLICATE`, `REJECTED`, `RETRY_WAIT`, `POSTING_UNKNOWN`, `ERROR`
 
-Backend ต้องคุม status transition ไม่ให้ข้ามขั้นตอน
+Backend ต้องคุม status transition ไม่ให้ข้ามขั้นตอน ยกเว้นเมื่อปิด Approval: `PENDING_REVIEW → APPROVED` (AUTO) ได้ โดยต้องผ่าน Validation ก่อน
 
 ## 9. API Endpoints (ร่าง)
 
@@ -235,7 +235,7 @@ backend/
 
 | Roadmap | Task | สถานะ |
 |---|---|---|
-| 01 | Frontend Prototype ด้วย Mock Data (= Frontend Phase 1–5 ด้านล่าง) | กำลังทำ |
+| 01 | Frontend Prototype ด้วย Mock Data (= Frontend Phase 1–5 ด้านล่าง) | กำลังทำ (FE-5) |
 | 02 | System Architecture, Database Schema, API Contract | |
 | 03 | Backend Setup | |
 | 04 | SQL Server Connection | |
@@ -261,17 +261,17 @@ backend/
 | Frontend Phase | เนื้อหา | สถานะ |
 |---|---|---|
 | FE-1 | Setup, Design System, Layout, Mock Login, Mock Store, Dashboard | ✅ เสร็จ |
-| FE-2 | Upload Document + Documents | รอทำ |
-| FE-3 | SO Review | 🔄 กำลังทำ |
-| FE-4 | Approval Center + SO History + Processing Monitor | รอทำ |
-| FE-5 | Customer/Item Mapping + Audit Log + User Mgmt + Settings + README | รอทำ |
+| FE-2 | Upload Document + Documents | ✅ เสร็จ |
+| FE-3 | SO Review | ✅ เสร็จ |
+| FE-4 | Approval Center + SO History + Processing Monitor (รวมสวิตช์เปิด/ปิด Approval) | ✅ เสร็จ |
+| FE-5 | Customer/Item Mapping + Audit Log + User Mgmt + Settings + README | 🔄 กำลังทำ |
 
 > คำสั่งใน `PHASES.md` เขียนว่า "Phase 1–5" ให้หมายถึง Frontend Phase ไม่ใช่ Roadmap 01–20
 > FE-3 เริ่มก่อน FE-2 เสร็จ ถ้า SO Review ต้องใช้ component จาก FE-2 (DataTable, FileUploader) ให้ตรวจก่อนว่ามีแล้วหรือยัง
 
 พัฒนาและทดสอบทีละ phase ห้ามเชื่อม SAP Production ก่อนระบบ Approval และ Duplicate Prevention พร้อม
 
-## 16. Current Status (2026-12-18)
+## 16. Current Status (2026-12-21)
 
 **เสร็จแล้ว**
 - ติดตั้ง Node.js และ npm, สร้าง `C:\Web\pass-mcp-server`
@@ -279,11 +279,12 @@ backend/
 - เปลี่ยน Architecture จาก Google Drive เป็น SQL Server
 - ออกแบบ Frontend 13 หน้าจอ, เขียน `SPEC.md` และ `PHASES.md`
 - ตั้ง Claude Code ใน VS Code
-- **Frontend Phase 1 เสร็จ**
+- **Frontend Phase 1–4 เสร็จ** (Phase 4 รวมสวิตช์เปิด/ปิด Approval)
+- เขียนแผน Backend แบ่ง Phase ไว้ใน `BACKEND_PHASES.md` (BE-1 ถึง BE-11) รอผู้ใช้อนุมัติ
 
-**กำลังทำ:** Frontend Phase 3 (SO Review)
+**กำลังทำ:** Frontend Phase 5 (Master Data + Administration)
 
-**ยังไม่เริ่ม:** Frontend Phase 2, 4, 5 และ Backend ทั้งหมด (Roadmap 02–20)
+**ยังไม่เริ่ม:** Backend ทั้งหมด (Roadmap 02–20 = BE-1 ถึง BE-11 ใน `BACKEND_PHASES.md`)
 
 **ต้องตรวจสอบ/ตัดสินใจ (ก่อนเริ่ม Backend)**
 - SQL Server: Edition, Version, License, Disk Space, การเชื่อมต่อ

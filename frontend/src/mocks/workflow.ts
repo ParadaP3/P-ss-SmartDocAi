@@ -1,6 +1,9 @@
 import dayjs from 'dayjs';
 import type { AppNotification, AuditLog, PoDocument, ProcessingJob, SalesOrder, SOLine } from '@/types';
-import { calcLineTotal, calcTotals, grossFromUnit } from '@/utils/so-calc';
+import { AUTO_APPROVER } from '@/constants/approval';
+import { EDITABLE_STATUSES } from '@/constants/status';
+import { customerMappingFor, itemMappingFor } from '@/utils/mapping';
+import { calcLineTotal, calcTotals, grossFromUnit, round4 } from '@/utils/so-calc';
 import { genId } from '@/utils/id';
 import { hasValidationError, validateSalesOrder, type ValidationContext } from '@/utils/so-validation';
 import type { MockDb } from './db-types';
@@ -11,8 +14,6 @@ import { mockStore } from './store';
  * Upload → AI Extraction → PENDING_REVIEW และ APPROVED → Posting Queue → COMPLETED / ERROR / POSTING_UNKNOWN
  * ทุกฟังก์ชันแก้ไข draft ของ Shared Mock Store ภายใน mockStore.update ครั้งเดียว
  */
-
-export const AUTO_APPROVER = 'AUTO (Approval ปิด)';
 
 const QUEUE_MS = 3000;
 const RUN_MS = 3500;
@@ -26,6 +27,7 @@ export const pushAudit = (db: MockDb, log: Omit<AuditLog, 'id' | 'timestamp'>) =
 };
 
 export const pushNotification = (db: MockDb, n: Pick<AppNotification, 'type' | 'title' | 'description' | 'link'>) => {
+  if (n.type === 'ERROR' && !db.settings.notification.notifyOnError) return;
   db.notifications.unshift({ id: genId('NTF'), createdAt: nowIso(), read: false, ...n });
   db.notifications.length = Math.min(db.notifications.length, MAX_NOTIFICATIONS);
 };
@@ -106,6 +108,8 @@ export const retryBlockedReason = (db: MockDb, job: ProcessingJob): string | und
   } else if (!['ERROR', 'RETRY_WAIT', 'NEED_MAPPING'].includes(doc.status)) {
     return `เอกสารอยู่สถานะ ${doc.status} แล้ว ไม่ต้อง Retry`;
   }
+  const max = db.settings.retry.maxRetryCount;
+  if (job.retryCount >= max) return `Retry ครบจำนวนสูงสุดแล้ว (${job.retryCount}/${max}) Admin เพิ่มจำนวนได้ที่ Settings → Retry Policy`;
   return undefined;
 };
 
@@ -219,7 +223,7 @@ export const resolveUnknown = (db: MockDb, jobId: string, foundInSap: boolean, u
   if (foundInSap) {
     markPosted(db, job, doc, so);
   } else {
-    failJob(job, 'FAILED', 'ตรวจสอบแล้วไม่พบ Sales Order ใน SAP — สามารถ Retry ได้');
+    failJob(job, 'FAILED', 'ตรวจสอบแล้วไม่พบ Sales Order ใน SAP — Retry ได้หากยังไม่ครบจำนวนสูงสุด');
     so.status = 'FAILED';
     doc.status = 'ERROR';
     doc.errorMessage = job.errorMessage;
@@ -240,9 +244,9 @@ export const resolveUnknown = (db: MockDb, jobId: string, foundInSap: boolean, u
 /** สร้าง SO จำลองให้เอกสารที่อัปโหลด — ใช้ลูกค้า/สินค้าจาก Mapping ที่ Active ไม่ได้อ่านจากไฟล์จริง */
 const extractMockSo = (db: MockDb, doc: PoDocument): boolean => {
   const seq = Number(doc.id.split('-').pop()) || db.documents.length;
-  const activeCards = new Set(db.customerMappings.filter((m) => m.status === 'ACTIVE').map((m) => m.sapCardCode));
+  const activeMappings = db.customerMappings.filter((m) => m.status === 'ACTIVE');
   const usable = db.itemMappings.filter((m) => m.status === 'ACTIVE' && db.items.some((i) => i.itemCode === m.sapItemCode));
-  const customers = db.customers.filter((c) => activeCards.has(c.cardCode) && usable.some((m) => m.customerId === c.id));
+  const customers = db.customers.filter((c) => activeMappings.some((m) => m.sapCardCode === c.cardCode) && usable.some((m) => m.customerId === c.id));
   if (!customers.length) return false;
 
   const customer = customers[seq % customers.length];
@@ -302,7 +306,7 @@ const extractMockSo = (db: MockDb, doc: PoDocument): boolean => {
   Object.assign(doc, {
     customerPo: po,
     customerId: customer.id,
-    customerName: customer.cardName,
+    customerName: activeMappings.find((m) => m.sapCardCode === customer.cardCode)!.customerNameFromDocument,
     documentTotal: t.grandTotal,
     salesOrderId: so.id,
     aiConfidence: 96,
@@ -324,24 +328,81 @@ const finishExtraction = (db: MockDb, job: ProcessingJob, doc: PoDocument) => {
   pushAudit(db, { username: 'system', action: 'AI_EXTRACT', documentId: doc.id, result: 'SUCCESS', remark: `Confidence ${doc.aiConfidence ?? '-'}% (Mock)` });
 };
 
+/**
+ * เติม CardCode / ItemCode ที่ยังว่างจาก Mapping ที่ Active (ไม่ทับค่าที่มีอยู่แล้ว)
+ * จำนวนและราคาถูกแปลงเป็นหน่วยของ SAP ด้วย Conversion Factor
+ * @returns filled = มีการเติมค่า, complete = จับคู่ครบทุกรายการ
+ */
+const applyMappings = (db: MockDb, doc: PoDocument, so: SalesOrder): { filled: boolean; complete: boolean } => {
+  let filled = false;
+  if (!so.header.CardCode) {
+    const m = customerMappingFor(db.customerMappings, doc.customerName ?? so.header.CardName);
+    const customer = m?.status === 'ACTIVE' ? db.customers.find((c) => c.cardCode === m.sapCardCode) : undefined;
+    if (customer) {
+      Object.assign(so.header, { CardCode: customer.cardCode, CardName: customer.cardName, PaymentTerms: customer.paymentTerms });
+      doc.customerId = customer.id;
+      filled = true;
+    }
+  }
+  const customerId = db.customers.find((c) => c.cardCode === so.header.CardCode)?.id ?? doc.customerId;
+  so.lines.forEach((l) => {
+    if (l.ItemCode) return;
+    const m = itemMappingFor(db.itemMappings, customerId, l.CustomerItemCode);
+    const item = m?.status === 'ACTIVE' ? db.items.find((i) => i.itemCode === m.sapItemCode) : undefined;
+    if (!m || !item) return;
+    const converted = m.conversionFactor !== 1;
+    const unitPrice = converted ? round4(l.UnitPrice / m.conversionFactor) : l.UnitPrice;
+    Object.assign(l, {
+      ItemCode: item.itemCode,
+      ItemDescription: item.itemName,
+      Quantity: converted ? round4(l.Quantity * m.conversionFactor) : l.Quantity,
+      UoM: item.uom,
+      WarehouseCode: l.WarehouseCode || item.defaultWarehouse,
+      UnitPrice: unitPrice,
+      GrossPrice: converted ? round4(l.GrossPrice / m.conversionFactor) : l.GrossPrice,
+      lowConfidenceFields: l.lowConfidenceFields?.filter((f) => f !== 'ItemCode'),
+    } satisfies Partial<SOLine>);
+    l.LineTotal = calcLineTotal(l, so.priceMode);
+    filled = true;
+  });
+  if (filled) Object.assign(so, calcTotals(so.lines, so.priceMode), { updatedAt: nowIso() });
+  return { filled, complete: !!so.header.CardCode && so.lines.length > 0 && so.lines.every((l) => l.ItemCode) };
+};
+
 const finishMapping = (db: MockDb, job: ProcessingJob, doc: PoDocument) => {
   const so = db.salesOrders.find((s) => s.documentId === doc.id);
-  if (so && !so.header.CardCode) {
-    const m = db.customerMappings.find((x) => x.status === 'ACTIVE' && x.customerNameFromDocument === so.header.CardName);
-    if (m) so.header.CardCode = m.sapCardCode;
-  }
-  so?.lines.forEach((l) => {
-    if (l.ItemCode) return;
-    const m = db.itemMappings.find((x) => x.status === 'ACTIVE' && x.customerId === doc.customerId && x.customerItemCode === l.CustomerItemCode);
-    if (!m) return;
-    l.ItemCode = m.sapItemCode;
-    l.lowConfidenceFields = l.lowConfidenceFields?.filter((f) => f !== 'ItemCode');
-  });
-  const ok = !!so?.header.CardCode && so.lines.every((l) => l.ItemCode);
+  const ok = !!so && applyMappings(db, doc, so).complete;
   doc.status = ok ? 'PENDING_REVIEW' : 'NEED_MAPPING';
   if (ok) completeJob(job, 'จับคู่ Master Data ครบแล้ว');
   else failJob(job, 'FAILED', 'ยังไม่พบ Customer/Item Mapping ที่ Active ครบทุกรายการ');
   pushAudit(db, { username: 'system', action: 'MAPPING', documentId: doc.id, result: ok ? 'SUCCESS' : 'FAILED', remark: job.id });
+};
+
+/**
+ * เรียกหลัง Mapping เปลี่ยน: จับคู่เอกสารที่ยังแก้ไขได้ใหม่ และล้างผล Validation เดิมที่อ้างอิง Mapping เก่า
+ * @returns Document ID ที่จับคู่ครบและย้ายจาก NEED_MAPPING เป็น PENDING_REVIEW
+ */
+export const refreshMappings = (db: MockDb): string[] => {
+  const completed: string[] = [];
+  db.documents.forEach((doc) => {
+    if (!EDITABLE_STATUSES.includes(doc.status)) return;
+    const so = db.salesOrders.find((s) => s.documentId === doc.id);
+    if (!so) return;
+    so.lastValidation = undefined;
+    const { filled, complete } = applyMappings(db, doc, so);
+    if (doc.status === 'NEED_MAPPING' && complete) {
+      doc.status = 'PENDING_REVIEW';
+      doc.errorMessage = undefined;
+      const job = db.processingJobs.find((j) => j.documentId === doc.id);
+      if (job?.jobType === 'MASTER_DATA_MAPPING' && job.status === 'FAILED') completeJob(job, 'จับคู่ Master Data ครบแล้วหลังแก้ไข Mapping');
+      pushAudit(db, { username: 'system', action: 'MAPPING', documentId: doc.id, fieldName: 'Status', oldValue: 'NEED_MAPPING', newValue: 'PENDING_REVIEW', result: 'SUCCESS' });
+      pushNotification(db, { type: 'SUCCESS', title: 'จับคู่ Master Data ครบแล้ว', description: `${doc.id} พร้อมตรวจสอบ`, link: `/review/${doc.id}` });
+      completed.push(doc.id);
+    } else if (filled) {
+      pushAudit(db, { username: 'system', action: 'MAPPING', documentId: doc.id, result: complete ? 'SUCCESS' : 'WARNING', remark: complete ? 'จับคู่ Master Data ครบแล้ว' : 'จับคู่ได้บางรายการ' });
+    }
+  });
+  return completed;
 };
 
 /* --------------------------------- Tick ---------------------------------- */

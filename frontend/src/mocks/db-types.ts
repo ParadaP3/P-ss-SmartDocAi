@@ -15,7 +15,7 @@ import type {
 } from '@/types';
 
 /** เพิ่มเลขเมื่อโครงสร้างหรือ seed เปลี่ยน — ใช้ทั้งตอนสร้างและตอนตรวจข้อมูลใน LocalStorage */
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;
 
 /** โครงสร้าง Shared Mock Database ที่ทุกหน้าจอใช้ร่วมกัน */
 export interface MockDb {

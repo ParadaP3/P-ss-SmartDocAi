@@ -15,10 +15,11 @@ import { SalesOrderForm } from '@/components/SalesOrderForm';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ValidationPanel } from '@/components/ValidationPanel';
 import { PATHS } from '@/constants/routes';
+import { EDITABLE_STATUSES } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
 import { useApprovalConfig } from '@/hooks/useApprovalConfig';
 import { documentService } from '@/services/document.service';
-import { EDITABLE_STATUSES, reviewService, type ReviewData } from '@/services/review.service';
+import { reviewService, type ReviewData } from '@/services/review.service';
 import { mockStore } from '@/mocks/store';
 import { calcTotals, recalcLines } from '@/utils/so-calc';
 import { categoryLevel, hasValidationError, validateSalesOrder, VALIDATION_CATEGORIES } from '@/utils/so-validation';
@@ -164,6 +165,15 @@ const ReviewWorkspace = ({ data }: { data: ReviewData }) => {
   const warnCats = VALIDATION_CATEGORIES.filter((c) => categoryLevel(results, c.key) === 'WARNING').length;
   const lowConfCount = (draft?.lines.reduce((s, l) => s + (l.lowConfidenceFields?.length ?? 0), 0) ?? 0) + (draft?.headerLowConfidence?.length ?? 0);
 
+  const badItem = liveResults.find((r) => r.category === 'ITEM_MAPPING' && r.level !== 'PASS' && r.lineNum !== undefined);
+  const badItemCode = draft?.lines.find((l) => l.LineNum === badItem?.lineNum)?.CustomerItemCode;
+  const mappingLinks = [
+    ...(liveResults.some((r) => r.category === 'CUSTOMER_MAPPING' && r.field === 'CardCode')
+      ? [{ label: 'เปิด Customer Mapping', to: `${PATHS.customerMapping}?search=${encodeURIComponent(doc.customerName ?? '')}` }]
+      : []),
+    ...(badItem ? [{ label: 'เปิด Item Mapping', to: `${PATHS.itemMapping}?search=${encodeURIComponent(badItemCode ?? '')}` }] : []),
+  ];
+
   const actionBar = draft && (
     <Flex
       justify="space-between"
@@ -224,6 +234,22 @@ const ReviewWorkspace = ({ data }: { data: ReviewData }) => {
               showIcon
               title={`AI อ่านข้อมูลไม่มั่นใจ ${lowConfCount} ช่อง (ไฮไลต์สีส้ม)`}
               description="กรุณาตรวจสอบกับเอกสารต้นฉบับด้านซ้าย เมื่อแก้ไขหรือยืนยันค่าแล้วไฮไลต์จะหายไป ช่องสีแดงคือ Validation Error / Mapping ไม่สำเร็จ"
+            />
+          )}
+
+          {!readOnly && mappingLinks.length > 0 && (
+            <Alert
+              type="warning"
+              showIcon
+              title="Mapping ยังไม่สมบูรณ์"
+              description={
+                <Flex gap={8} wrap align="center">
+                  <span>แก้ไขที่ Master Data เพื่อให้เอกสารถัดไปจับคู่ได้เอง{dirty ? ' (บันทึก Draft ก่อนออกจากหน้านี้)' : ''}</span>
+                  {mappingLinks.map((l) => (
+                    <Button key={l.label} size="small" disabled={dirty} onClick={() => navigate(l.to)}>{l.label}</Button>
+                  ))}
+                </Flex>
+              }
             />
           )}
 

@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { App, Flex, Switch, Typography } from 'antd';
 import { useMutation } from '@tanstack/react-query';
-import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ConfirmDialog } from './ConfirmDialog';
 import { useApprovalConfig } from '@/hooks/useApprovalConfig';
 import { settingsService } from '@/services/settings.service';
 import { formatDateTime } from '@/utils/format';
 
 /** สวิตช์เปิด/ปิดขั้นตอน Approval — แสดงเฉพาะ Admin ต้องยืนยันพร้อมเหตุผล */
-export const ApprovalToggle = () => {
+export const ApprovalToggle = ({ align = 'flex-end' }: { align?: 'flex-start' | 'flex-end' }) => {
   const { message } = App.useApp();
   const { approvalEnabled, approvalChangedBy, approvalChangedAt } = useApprovalConfig();
   /** ค่าที่กำลังขอเปลี่ยน — เก็บไว้ตอนเปิดกล่องยืนยัน เพื่อไม่ให้ข้อความสลับหลังบันทึก */
@@ -25,7 +25,7 @@ export const ApprovalToggle = () => {
 
   return (
     <>
-      <Flex vertical align="flex-end">
+      <Flex vertical align={align}>
         <Flex align="center" gap={8}>
           <Typography.Text strong>Enable Approval</Typography.Text>
           <Switch
