@@ -1,6 +1,6 @@
 import type { DocumentStatus, PoDocument } from './document';
 import type { AuditResult } from './audit';
-import type { Role, User } from './user';
+import type { AuthUser, User } from './user';
 
 export interface ApiResponse<T> {
   success: boolean;
@@ -31,13 +31,17 @@ export interface LoginRequest {
 
 export interface LoginResponse {
   token: string;
-  user: {
-    id: string;
-    username: string;
-    fullName: string;
-    email: string;
-    role: Role;
-  };
+  user: AuthUser;
+}
+
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface ResetPasswordResponse {
+  /** แสดงครั้งเดียว ห้ามเก็บหรือลง log */
+  temporaryPassword: string;
 }
 
 export interface DocumentQuery extends PageQuery {

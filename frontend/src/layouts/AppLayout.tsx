@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Drawer, Grid, Layout } from 'antd';
 import { Outlet, useLocation } from 'react-router-dom';
+import { ChangePasswordModal } from '@/components/ChangePasswordModal';
 import { MockBanner } from '@/components/MockBanner';
+import { useAuth } from '@/contexts/AuthContext';
+import { USE_MOCK } from '@/services/config';
 import { findPageByPath } from '@/constants/routes';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
@@ -14,6 +17,7 @@ export const AppLayout = () => {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === '1');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { pathname } = useLocation();
+  const { user } = useAuth();
 
   useEffect(() => {
     localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0');
@@ -55,7 +59,12 @@ export const AppLayout = () => {
         <Layout.Header style={{ position: 'sticky', top: 0, zIndex: 10, borderBottom: '1px solid #E4E8EE' }}>
           <Header collapsed={collapsed} onToggle={toggle} />
         </Layout.Header>
-        <MockBanner />
+        {USE_MOCK ? (
+          <MockBanner />
+        ) : (
+          <MockBanner text="เชื่อมต่อ Backend (อยู่ระหว่างพัฒนา) — หน้าที่ยังไม่มี API จะแสดงข้อผิดพลาด" />
+        )}
+        <ChangePasswordModal open={!!user?.mustChangePassword} forced />
         <Layout.Content>
           <main className="app-content">
             <Outlet />

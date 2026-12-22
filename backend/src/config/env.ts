@@ -46,6 +46,17 @@ export const envSchema = z
     DB_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(1000).default(15000),
     DB_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30000),
 
+    /** session หมดอายุเมื่อไม่ใช้งานกี่นาที (ไม่ติ๊ก Remember Me) */
+    SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(720).default(60),
+    /** อายุสูงสุดของ session ทุกแบบ และอายุของ Remember Me (ชั่วโมง) */
+    SESSION_MAX_HOURS: z.coerce.number().int().min(1).max(24).default(12),
+    /** ใส่รหัสผ่านผิดติดกันกี่ครั้งจึงล็อกบัญชีชั่วคราว */
+    LOGIN_MAX_ATTEMPTS: z.coerce.number().int().min(3).max(20).default(5),
+    LOGIN_LOCK_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+    /** จำนวนครั้งที่เรียก POST /auth/login ได้ต่อ IP ต่อช่วงเวลา */
+    LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1000).default(20),
+    LOGIN_RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+
     /** เปิด Swagger UI ที่ /api/docs (ใช้ได้เฉพาะเมื่อ NODE_ENV ไม่ใช่ production) */
     SWAGGER_ENABLED: booleanString.optional(),
   })

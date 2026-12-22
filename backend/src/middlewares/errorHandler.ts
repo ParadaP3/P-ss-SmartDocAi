@@ -8,6 +8,8 @@ export const notFoundHandler: RequestHandler = (_req, res) => {
   fail(res, 404, 'ROUTE_NOT_FOUND', 'ไม่พบ API ที่เรียก');
 };
 
+const THAI = /[\u0E00-\u0E7F]/;
+
 interface HttpLikeError {
   type?: string;
   status?: number;
@@ -32,7 +34,18 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, _next)
   }
 
   if (err instanceof ZodError) {
-    fail(res, 400, 'VALIDATION_ERROR', 'ข้อมูลที่ส่งมาไม่ถูกต้อง');
+    // ข้อความภาษาไทยที่เราตั้งใน validator แสดงให้ผู้ใช้ได้ ข้อความอังกฤษของ Zod ใช้ข้อความกลาง
+    const first = err.issues[0]?.message ?? '';
+    fail(res, 400, 'VALIDATION_ERROR', THAI.test(first) ? first : 'ข้อมูลที่ส่งมาไม่ถูกต้อง');
+    return;
+  }
+
+  // ต่อ SQL Server ไม่ได้ / หมดเวลา
+  const name = (err as { name?: string } | null)?.name;
+  const code = (err as { code?: string } | null)?.code;
+  if (name === 'ConnectionError' || code === 'ESOCKET' || code === 'ETIMEOUT') {
+    req.log?.error({ err }, 'database unavailable');
+    fail(res, 503, 'DB_UNAVAILABLE', 'ฐานข้อมูลไม่พร้อมใช้งานชั่วคราว กรุณาลองใหม่ภายหลัง');
     return;
   }
 

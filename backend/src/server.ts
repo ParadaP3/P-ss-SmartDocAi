@@ -1,4 +1,4 @@
-import { buildMssqlConfig, Database } from './config/db.js';
+import { buildMssqlConfig, Database, PoolDb } from './config/db.js';
 import { EnvValidationError, loadEnv } from './config/index.js';
 import { createLogger } from './config/logger.js';
 import { createApp } from './app.js';
@@ -8,7 +8,7 @@ function main(): void {
   const logger = createLogger(env);
   const db = new Database(buildMssqlConfig(env));
 
-  const app = createApp({ env, logger, pingDb: () => db.ping() });
+  const app = createApp({ env, logger, db: new PoolDb(db), pingDb: () => db.ping() });
   const server = app.listen(env.PORT, () => {
     logger.info(
       { port: env.PORT, db: `${env.DB_SERVER}:${env.DB_INSTANCE ?? env.DB_PORT}/${env.DB_NAME}`, swagger: env.SWAGGER_ENABLED },

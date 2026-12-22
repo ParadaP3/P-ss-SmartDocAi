@@ -190,6 +190,25 @@ BE-7 ใช้ SAP Test DB ได้เลยเพราะผู้ใช้�
 | `GET /api/health` | 200 กับ DB จริง |
 | กันแตะ Database อื่น | `migrate`/`seed` รันเฉพาะ DB ที่ชื่อขึ้นต้นด้วย `PASS_AI_SO` และตรวจ `DB_NAME()` หลังต่อแล้ว |
 
+## 8.1 ผล BE-3 (2026-12-22)
+
+| เรื่อง | ผล |
+|---|---|
+| Migration | 0005 (`UserSessions`) รันกับ `PASS_AI_SO_DEV` แล้ว |
+| Seed ผู้ใช้ dev | `sales` / `reviewer` / `approver` / `admin` (USR-01 ถึง 04) รหัสผ่านจาก `SEED_*_PASSWORD` ใน `.env` |
+| Seed ซ้ำ | ไม่สร้างผู้ใช้ซ้ำ และ**ไม่ทับรหัสผ่านของผู้ใช้ที่มีอยู่แล้ว** (ตั้งให้เฉพาะผู้ใช้ที่ยังไม่มีรหัสผ่าน) ทดสอบโดยเปลี่ยนรหัส reviewer ผ่าน API → seed → รหัสใหม่ยังใช้ได้ รหัสจาก `.env` ใช้ไม่ได้ |
+| ตรวจกับ API จริง | login ครบ 4 role, รหัสผิด/ไม่มีผู้ใช้ = 401 `INVALID_CREDENTIALS`, logout แล้ว token เดิม = 401 `SESSION_EXPIRED`, SALES `GET /users` = 403, `approverRoles = ["APPROVER"]` (ADMIN ไม่มี `so.approve` ยังไม่มี route SO จึงตรวจผ่าน settings และ unit test) |
+| Rate limit login | เกิน 20 ครั้ง / 15 นาที / IP ได้ 429 `RATE_LIMITED` ตามที่ตั้ง (ตัวนับอยู่ในหน่วยความจำ restart server แล้วเริ่มนับใหม่) |
+| Test | 72 test ผ่าน 3 รอบติดกัน (รวม DB test 13 ข้อที่ rollback ทุกข้อ) |
+| Vitest ล้มเป็นพัก ๆ (แก้แล้ว) | `afterAll` ของ DB test เคยนับ `AuditLogs` ทั้งตาราง ถ้ามีโปรแกรมอื่นเขียน DB ระหว่างรัน (เช่น `npm run dev` มีคน login) จะล้มทั้งที่ test ไม่มีข้อมูลค้าง เปลี่ยนเป็นนับเฉพาะแถว `zz_test_` และตั้ง `LOCK_TIMEOUT 5000` ให้ล้มเร็วเมื่อมี lock ค้าง (เช่น transaction เปิดค้างใน SSMS) |
+
+### ข้อค้าง BE-3
+
+| # | เรื่อง | รายละเอียด | ทำเมื่อ |
+|---|---|---|---|
+| OI-1 | Vitest ล้มทุกไฟล์พร้อมกันเป็นบางช่วง | `TypeError: Cannot read properties of undefined (reading 'config')` ที่บรรทัด `describe(...)` ก่อน test ใด ๆ จะรัน เกิดใน Vitest 5.1.2 เอง (ไฟล์ test ได้ instance ของ `vitest` คนละตัวกับที่ runner เตรียมไว้) ไม่ใช่ test ของเรา เกิดเป็นช่วง ๆ: ตอนรัน 2 process พร้อมกันช่วงหนึ่งล้มทุกรอบ แต่ช่วงอื่นรันพร้อมกันก็ผ่าน และรันเดี่ยวผ่าน 50+ รอบ ยัง reproduce ตามสั่งไม่ได้ สันนิษฐานว่าเกี่ยวกับเครื่องมีภาระสูงหรือ Vitest หลาย process ทับกัน ระหว่างนี้: อย่ารัน `npm test` ซ้อนกับ `test:watch` หรือ run อื่น ถ้าเจอให้รันใหม่ | ก่อน BE-11 หรือเมื่ออัปเกรด Vitest: ลองรุ่นใหม่ / `pool: 'threads'` แล้ววัดซ้ำ |
+| OI-2 | Rate limit login เก็บในหน่วยความจำ | รันหลาย instance หรือ restart แล้วตัวนับหาย | BE-11 ถ้า deploy หลาย instance |
+
 ## 9. งานที่ต้องทำก่อน Production (BE-11)
 
 ### 9.1 แยก account ที่รัน migration ออกจาก account ของแอป

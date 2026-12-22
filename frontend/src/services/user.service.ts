@@ -1,4 +1,4 @@
-import type { User, UserRequest } from '@/types';
+import type { ResetPasswordResponse, User, UserRequest } from '@/types';
 import { mockStore } from '@/mocks/store';
 import { pushAudit } from '@/mocks/workflow';
 import type { MockDb } from '@/mocks/db-types';
@@ -42,6 +42,12 @@ export const userService = {
       });
       assertAdminRemains(db);
     });
+  },
+
+  /** ออกรหัสผ่านชั่วคราว (Backend เท่านั้น ระบบจำลองใช้รหัสผ่านทดลองร่วมกัน) */
+  async resetPassword(id: string): Promise<ResetPasswordResponse> {
+    if (USE_MOCK) throw new Error('ระบบจำลองใช้รหัสผ่านทดลองร่วมกัน ไม่มีการรีเซ็ตรหัสผ่าน');
+    return unwrap(http.post(`/users/${id}/reset-password`));
   },
 
   async setActive(id: string, active: boolean): Promise<void> {

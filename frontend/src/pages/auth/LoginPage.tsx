@@ -5,6 +5,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { PATHS } from '@/constants/routes';
 import { ROLE_COLOR, ROLE_LABEL } from '@/constants/roles';
 import { useAuth } from '@/contexts/AuthContext';
+import { USE_MOCK } from '@/services/config';
 import { MOCK_ACCOUNTS, MOCK_PASSWORD } from '@/mocks/users';
 import logo from '@/assets/logo.png';
 
@@ -14,10 +15,10 @@ interface LoginForm {
   remember: boolean;
 }
 
-/** SCREEN 01 — Login (Mock Authentication) */
+/** SCREEN 01 — Login (mock: บัญชีทดลอง / Backend: user ในฐานข้อมูล PASS) */
 export const LoginPage = () => {
   const [form] = Form.useForm<LoginForm>();
-  const { login, isAuthenticated } = useAuth();
+  const { login, isAuthenticated, notice, clearNotice } = useAuth();
   const { message } = App.useApp();
   const navigate = useNavigate();
   const location = useLocation();
@@ -53,13 +54,17 @@ export const LoginPage = () => {
           <Typography.Text type="secondary">Pass</Typography.Text>
         </div>
 
-        <Alert
-          type="warning"
-          showIcon
-          style={{ marginBottom: 20 }}
-          title="ระบบจำลอง (Mock Login)"
-          description="ใช้สำหรับทดลอง Role ต่าง ๆ เท่านั้น ไม่ใช่ระบบยืนยันตัวตนจริงสำหรับ Production"
-        />
+        {USE_MOCK && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 20 }}
+            title="ระบบจำลอง (Mock Login)"
+            description="ใช้สำหรับทดลอง Role ต่าง ๆ เท่านั้น ไม่ใช่ระบบยืนยันตัวตนจริงสำหรับ Production"
+          />
+        )}
+
+        {notice && !error && <Alert type="info" showIcon title={notice} style={{ marginBottom: 16 }} closable onClose={clearNotice} />}
 
         {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} closable onClose={() => setError(null)} />}
 
@@ -97,22 +102,26 @@ export const LoginPage = () => {
           </Button>
         </Form>
 
-        <Divider plain style={{ fontSize: 12, color: '#6B7280' }}>บัญชีทดลอง (รหัสผ่าน: {MOCK_PASSWORD})</Divider>
-        <Flex wrap gap={8} justify="center">
-          {MOCK_ACCOUNTS.map((a) => (
-            <Tag
-              key={a.username}
-              color={ROLE_COLOR[a.role]}
-              style={{ cursor: 'pointer', padding: '4px 10px', fontSize: 13 }}
-              onClick={() => {
-                form.setFieldsValue({ username: a.username, password: MOCK_PASSWORD });
-                setError(null);
-              }}
-            >
-              {ROLE_LABEL[a.role]}
-            </Tag>
-          ))}
-        </Flex>
+        {USE_MOCK && (
+          <>
+            <Divider plain style={{ fontSize: 12, color: '#6B7280' }}>บัญชีทดลอง (รหัสผ่าน: {MOCK_PASSWORD})</Divider>
+            <Flex wrap gap={8} justify="center">
+              {MOCK_ACCOUNTS.map((a) => (
+                <Tag
+                  key={a.username}
+                  color={ROLE_COLOR[a.role]}
+                  style={{ cursor: 'pointer', padding: '4px 10px', fontSize: 13 }}
+                  onClick={() => {
+                    form.setFieldsValue({ username: a.username, password: MOCK_PASSWORD });
+                    setError(null);
+                  }}
+                >
+                  {ROLE_LABEL[a.role]}
+                </Tag>
+              ))}
+            </Flex>
+          </>
+        )}
       </Card>
     </div>
   );

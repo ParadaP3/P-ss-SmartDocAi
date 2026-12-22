@@ -1,6 +1,8 @@
 import { Avatar, Badge, Breadcrumb, Button, Dropdown, Flex, Grid, Popover, Space, Tag, Tooltip, Typography } from 'antd';
-import { Bell, ChevronDown, Home, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, RotateCcw, User as UserIcon } from 'lucide-react';
+import { useState } from 'react';
+import { Bell, ChevronDown, Home, KeyRound, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, RotateCcw, User as UserIcon } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ChangePasswordModal } from '@/components/ChangePasswordModal';
 import { EmptyState } from '@/components/EmptyState';
 import { ListRow } from '@/components/ListRow';
 import { findPageByPath, PATHS } from '@/constants/routes';
@@ -9,6 +11,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useApprovalConfig } from '@/hooks/useApprovalConfig';
 import { useNotifications } from '@/hooks/useNotifications';
 import { mockStore } from '@/mocks/store';
+import { USE_MOCK } from '@/services/config';
 import { formatRelative } from '@/utils/format';
 import type { NotificationType } from '@/types';
 
@@ -26,6 +29,7 @@ interface Props {
 
 export const Header = ({ collapsed, onToggle }: Props) => {
   const { user, logout } = useAuth();
+  const [changingPassword, setChangingPassword] = useState(false);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const screens = Grid.useBreakpoint();
@@ -112,12 +116,9 @@ export const Header = ({ collapsed, onToggle }: Props) => {
                 ),
               },
               { type: 'divider' },
-              {
-                key: 'reset',
-                icon: <RotateCcw size={16} />,
-                label: 'รีเซ็ตข้อมูลจำลอง',
-                onClick: () => mockStore.reset(),
-              },
+              USE_MOCK
+                ? { key: 'reset', icon: <RotateCcw size={16} />, label: 'รีเซ็ตข้อมูลจำลอง', onClick: () => mockStore.reset() }
+                : { key: 'password', icon: <KeyRound size={16} />, label: 'เปลี่ยนรหัสผ่าน', onClick: () => setChangingPassword(true) },
               { key: 'logout', icon: <LogOut size={16} />, label: 'ออกจากระบบ', danger: true, onClick: handleLogout },
             ],
           }}
@@ -136,6 +137,7 @@ export const Header = ({ collapsed, onToggle }: Props) => {
           </Button>
         </Dropdown>
       </Space>
+      {changingPassword && <ChangePasswordModal open onClose={() => setChangingPassword(false)} />}
     </Flex>
   );
 };

@@ -1,17 +1,64 @@
-import axios from 'axios';
+import axios, { AxiosError } from 'axios';
 import { API_BASE_URL } from './config';
-import { getSessionToken } from './session';
+import { clearSession, getSessionToken } from './session';
 
-/** Axios instance สำหรับ Backend ในอนาคต (Frontend ไม่เรียก SAP / SQL Server โดยตรง) */
+/** Axios instance สำหรับ Backend (Frontend ไม่เรียก SAP / SQL Server โดยตรง) */
 export const http = axios.create({
   baseURL: API_BASE_URL,
   timeout: 30_000,
 });
+
+/** error จาก Backend: message เป็นภาษาไทยที่แสดงให้ผู้ใช้ได้ (API_CONTRACT.md ข้อ 1) */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string,
+    readonly requestId?: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+/** แจ้ง AuthContext เมื่อ session หมดอายุหรือถูกยกเลิก */
+export const SESSION_EXPIRED_EVENT = 'pass:session-expired';
+
+/** endpoint ที่ 401 หมายถึงกรอกข้อมูลผิด ไม่ใช่ session หมดอายุ */
+const NO_LOGOUT_ON_401 = ['/auth/login'];
+
+interface ErrorBody {
+  message?: string;
+  code?: string;
+  requestId?: string;
+}
+
+const fallbackMessage = (e: AxiosError) => {
+  if (e.code === 'ECONNABORTED' || e.code === 'ETIMEDOUT') return 'Backend ตอบช้าเกินกำหนด กรุณาลองใหม่';
+  if (!e.response) return 'ไม่สามารถติดต่อ Backend ได้ กรุณาตรวจสอบการเชื่อมต่อ';
+  return `เกิดข้อผิดพลาด (HTTP ${e.response.status})`;
+};
 
 http.interceptors.request.use((config) => {
   const token = getSessionToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
+
+http.interceptors.response.use(
+  (res) => res,
+  (e: unknown) => {
+    if (!axios.isAxiosError(e)) return Promise.reject(e);
+    const body = (e.response?.data ?? {}) as ErrorBody;
+    const status = e.response?.status ?? 0;
+    if (status === 401 && !NO_LOGOUT_ON_401.some((p) => e.config?.url?.endsWith(p))) {
+      clearSession();
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    }
+    return Promise.reject(
+      new ApiError(typeof body.message === 'string' && body.message ? body.message : fallbackMessage(e), status, body.code ?? 'HTTP_ERROR', body.requestId),
+    );
+  },
+);
 
 export const unwrap = <T>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data);

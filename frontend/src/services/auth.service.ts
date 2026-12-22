@@ -1,14 +1,14 @@
-import type { AuthUser, LoginRequest, LoginResponse } from '@/types';
+import type { AuthUser, ChangePasswordRequest, LoginRequest, LoginResponse } from '@/types';
 import { mockStore } from '@/mocks/store';
 import { MOCK_PASSWORD } from '@/mocks/users';
 import { USE_MOCK } from './config';
 import { http, unwrap } from './http';
 import { addAudit, delay } from './mock-utils';
-import { clearSession, loadSession, saveSession } from './session';
+import { clearSession, loadSession, saveSession, updateSessionUser } from './session';
 
 /**
- * Mock Authentication — สำหรับทดลอง Role เท่านั้น ไม่ใช่ Production Authentication
- * Production ต้องตรวจสอบ Authentication/Authorization ที่ Backend
+ * Mock: ทดลอง Role เท่านั้น ไม่ใช่ระบบยืนยันตัวตนจริง
+ * Backend (VITE_USE_MOCK_DATA=false): session ใน DB ตรวจสิทธิ์ที่ Backend ทุก request
  */
 export const authService = {
   async login(req: LoginRequest): Promise<AuthUser> {
@@ -46,5 +46,20 @@ export const authService = {
 
   getCurrentUser(): AuthUser | null {
     return loadSession()?.user ?? null;
+  },
+
+  /** ดึงข้อมูลผู้ใช้ล่าสุดจาก Backend (role อาจถูกเปลี่ยน) mock คืนค่าใน session */
+  async me(): Promise<AuthUser | null> {
+    if (USE_MOCK) return loadSession()?.user ?? null;
+    const user = await unwrap<AuthUser>(http.get('/auth/me'));
+    updateSessionUser(user);
+    return user;
+  },
+
+  /** เปลี่ยนรหัสผ่านตัวเอง (Backend เท่านั้น) */
+  async changePassword(req: ChangePasswordRequest): Promise<AuthUser | null> {
+    if (USE_MOCK) throw new Error('ระบบจำลองไม่มีการเปลี่ยนรหัสผ่าน');
+    await unwrap(http.post('/auth/change-password', req));
+    return this.me();
   },
 };

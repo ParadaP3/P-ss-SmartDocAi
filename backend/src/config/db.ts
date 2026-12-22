@@ -78,3 +78,61 @@ export class Database {
     if (pool) await pool.close();
   }
 }
+
+/** สิ่งที่สร้าง request ได้: ConnectionPool หรือ Transaction (repository รับตัวนี้เพื่อใช้ได้ทั้งในและนอก transaction) */
+export interface Queryable {
+  request(): sql.Request;
+}
+
+/**
+ * จุดเดียวที่ service ใช้เข้าถึง Database
+ * - run: คำสั่งเดี่ยวนอก transaction
+ * - transaction: หลายคำสั่งที่ต้องสำเร็จหรือล้มเหลวพร้อมกัน
+ */
+export interface Db {
+  run<T>(fn: (q: Queryable) => Promise<T>): Promise<T>;
+  transaction<T>(fn: (q: Queryable) => Promise<T>): Promise<T>;
+}
+
+export class PoolDb implements Db {
+  constructor(private readonly database: Database) {}
+
+  async run<T>(fn: (q: Queryable) => Promise<T>): Promise<T> {
+    return fn(await this.database.getPool());
+  }
+
+  async transaction<T>(fn: (q: Queryable) => Promise<T>): Promise<T> {
+    const tx = new sql.Transaction(await this.database.getPool());
+    await tx.begin();
+    let aborted = false;
+    // SQL Server อาจ rollback เองเมื่อ error รุนแรง (เช่น THROW ใน trigger)
+    tx.on('rollback', (abort: boolean) => {
+      aborted = abort;
+    });
+    try {
+      const result = await fn(tx);
+      await tx.commit();
+      return result;
+    } catch (err) {
+      if (!aborted) {
+        try {
+          await tx.rollback();
+        } catch {
+          // rollback ไปแล้ว
+        }
+      }
+      throw err;
+    }
+  }
+}
+
+/** เลข error ของ SQL Server ที่ใช้แปลงเป็นข้อความให้ผู้ใช้ */
+export const SqlErrorNumber = {
+  uniqueConstraint: 2627,
+  uniqueIndex: 2601,
+} as const;
+
+export function isUniqueViolation(err: unknown): boolean {
+  const n = (err as { number?: number } | null)?.number;
+  return n === SqlErrorNumber.uniqueConstraint || n === SqlErrorNumber.uniqueIndex;
+}

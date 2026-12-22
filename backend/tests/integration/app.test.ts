@@ -4,8 +4,8 @@ import { genRequestId } from '../../src/middlewares/requestLogger.js';
 import { buildTestApp } from '../helpers.js';
 
 describe('Express app', () => {
-  it('route ที่ไม่มี: 404 รูป ApiError', async () => {
-    const res = await request(buildTestApp()).get('/api/nope');
+  it('path นอก /api ที่ไม่มี: 404 รูป ApiError', async () => {
+    const res = await request(buildTestApp()).get('/nope');
     expect(res.status).toBe(404);
     expect(res.body).toMatchObject({ success: false, data: null, code: 'ROUTE_NOT_FOUND' });
     expect(typeof res.body.requestId).toBe('string');
@@ -52,8 +52,9 @@ describe('Express app', () => {
     expect(preflight.headers['access-control-allow-headers']).toContain('Authorization');
   });
 
-  it('Swagger: ปิดไว้ = 404, เปิดใน development = 200', async () => {
-    expect((await request(buildTestApp()).get('/api/docs/')).status).toBe(404);
+  it('Swagger: ปิดไว้ = ต้อง login (401), เปิดใน development = 200', async () => {
+    // ปิด Swagger แล้ว /api/docs กลายเป็น path ที่ต้อง login
+    expect((await request(buildTestApp()).get('/api/docs/')).status).toBe(401);
     const dev = buildTestApp(async () => true, { SWAGGER_ENABLED: true, NODE_ENV: 'development' });
     const ui = await request(dev).get('/api/docs/');
     expect(ui.status).toBe(200);
@@ -65,6 +66,6 @@ describe('Express app', () => {
 
   it('Swagger ไม่เปิดใน production แม้ตั้ง SWAGGER_ENABLED', async () => {
     const prod = buildTestApp(async () => true, { SWAGGER_ENABLED: true, NODE_ENV: 'production' });
-    expect((await request(prod).get('/api/docs/')).status).toBe(404);
+    expect((await request(prod).get('/api/docs/')).status).toBe(401);
   });
 });

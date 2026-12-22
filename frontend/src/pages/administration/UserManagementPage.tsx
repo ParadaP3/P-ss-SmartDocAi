@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
-import { App, Button, Form, Input, Modal, Popconfirm, Select, Space, Tabs, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App, Button, Form, Input, Modal, Popconfirm, Select, Space, Tabs, Tag, Tooltip, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { Pencil, RotateCw, UserCheck, UserPlus, UserX } from 'lucide-react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { KeyRound, Pencil, RotateCw, UserCheck, UserPlus, UserX } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Role, User, UserRequest, UserStatus } from '@/types';
 import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
 import { SearchFilter, type SearchFilterValues } from '@/components/SearchFilter';
 import { ALL_ROLES, ROLE_COLOR, ROLE_LABEL } from '@/constants/roles';
 import { useAuth } from '@/contexts/AuthContext';
+import { USE_MOCK } from '@/services/config';
 import { userService } from '@/services/user.service';
 import { formatDateTime } from '@/utils/format';
 import { PermissionMatrix } from './PermissionMatrix';
@@ -77,20 +78,34 @@ const UserManagementPage = () => {
   const { user: me } = useAuth();
   const [filters, setFilters] = useState<SearchFilterValues>({});
   const [editing, setEditing] = useState<User | 'new' | null>(null);
+  const [tempPassword, setTempPassword] = useState<{ username: string; password: string } | null>(null);
+  const qc = useQueryClient();
   const { data = [], isLoading, isFetching, error, refetch } = useQuery({ queryKey: ['users'], queryFn: userService.list });
+  // Backend: ต้องโหลดรายการใหม่เอง (mock รีเฟรชผ่าน mockStore อยู่แล้ว)
+  const refreshUsers = () => void qc.invalidateQueries({ queryKey: ['users'] });
 
   const save = useMutation({
     mutationFn: (v: { req: UserRequest; id?: string }) => userService.save(v.req, v.id),
     onSuccess: (_, v) => {
       setEditing(null);
-      message.success(v.id ? 'บันทึกแล้ว มีผลเมื่อผู้ใช้เข้าสู่ระบบครั้งถัดไป' : 'เพิ่มผู้ใช้แล้ว เข้าสู่ระบบได้ด้วยรหัสผ่านทดลอง');
+      refreshUsers();
+      if (v.id) message.success(USE_MOCK ? 'บันทึกแล้ว มีผลเมื่อผู้ใช้เข้าสู่ระบบครั้งถัดไป' : 'บันทึกแล้ว ถ้าเปลี่ยน Role ผู้ใช้ต้องเข้าสู่ระบบใหม่');
+      else message.success(USE_MOCK ? 'เพิ่มผู้ใช้แล้ว เข้าสู่ระบบได้ด้วยรหัสผ่านทดลอง' : 'เพิ่มผู้ใช้แล้ว กด Reset Password เพื่อออกรหัสผ่านชั่วคราว');
     },
     onError: (e) => message.error(errorText(e, 'บันทึกไม่สำเร็จ')),
   });
   const toggle = useMutation({
     mutationFn: (v: { user: User; active: boolean }) => userService.setActive(v.user.id, v.active),
-    onSuccess: (_, v) => message.success(`${v.active ? 'เปิด' : 'ปิด'}ใช้งาน ${v.user.username} แล้ว`),
+    onSuccess: (_, v) => {
+      refreshUsers();
+      message.success(`${v.active ? 'เปิด' : 'ปิด'}ใช้งาน ${v.user.username} แล้ว`);
+    },
     onError: (e) => message.error(errorText(e, 'เปลี่ยนสถานะไม่สำเร็จ')),
+  });
+  const reset = useMutation({
+    mutationFn: (user: User) => userService.resetPassword(user.id),
+    onSuccess: (r, user) => setTempPassword({ username: user.username, password: r.temporaryPassword }),
+    onError: (e) => message.error(errorText(e, 'รีเซ็ตรหัสผ่านไม่สำเร็จ')),
   });
 
   const rows = useMemo(() => {
@@ -124,6 +139,27 @@ const UserManagementPage = () => {
             <Tooltip title="Edit User">
               <Button size="small" icon={<Pencil size={14} />} aria-label={`Edit ${r.username}`} onClick={() => setEditing(r)} />
             </Tooltip>
+            {!USE_MOCK && (
+              <Popconfirm
+                title={`Reset Password ${r.username}?`}
+                description="ออกรหัสผ่านชั่วคราวใหม่ และยกเลิก session ที่เปิดอยู่ของผู้ใช้นี้"
+                okText="Reset"
+                cancelText="ยกเลิก"
+                placement="topRight"
+                disabled={self}
+                onConfirm={() => reset.mutate(r)}
+              >
+                <Tooltip title={self ? 'เปลี่ยนรหัสผ่านของตัวเองที่เมนูผู้ใช้มุมขวาบน' : 'Reset Password'} placement="bottom">
+                  <Button
+                    size="small"
+                    disabled={self}
+                    loading={reset.isPending && reset.variables.id === r.id}
+                    icon={<KeyRound size={14} />}
+                    aria-label={`Reset password ${r.username}`}
+                  />
+                </Tooltip>
+              </Popconfirm>
+            )}
             <Popconfirm title={`${label} ${r.username}?`} okText={label} cancelText="ยกเลิก" placement="topRight" disabled={self} onConfirm={() => toggle.mutate({ user: r, active: !active })}>
               <Tooltip title={self ? 'ปิดใช้งานบัญชีของตัวเองไม่ได้' : label} placement="bottom">
                 <Button
@@ -172,7 +208,7 @@ const UserManagementPage = () => {
     <>
       <PageHeader
         title="User Management"
-        subtitle="จัดการผู้ใช้งานและ Role (ระบบจำลอง)"
+        subtitle={USE_MOCK ? 'จัดการผู้ใช้งานและ Role (ระบบจำลอง)' : 'จัดการผู้ใช้งานและ Role'}
         extra={<Button type="primary" icon={<UserPlus size={16} />} onClick={() => setEditing('new')}>Add User</Button>}
       />
       <Tabs
@@ -181,6 +217,23 @@ const UserManagementPage = () => {
           { key: 'matrix', label: 'Permission Matrix', children: <PermissionMatrix /> },
         ]}
       />
+
+      {tempPassword && (
+        <Modal
+          open
+          title={`รหัสผ่านชั่วคราว · ${tempPassword.username}`}
+          okText="ปิด"
+          cancelButtonProps={{ style: { display: 'none' } }}
+          closable={false}
+          maskClosable={false}
+          onOk={() => setTempPassword(null)}
+        >
+          <Alert type="warning" showIcon style={{ marginBottom: 16 }} title="แสดงครั้งเดียว ปิดหน้าต่างนี้แล้วดูอีกไม่ได้" description="ส่งให้ผู้ใช้ทางช่องทางที่ปลอดภัย ผู้ใช้ต้องเปลี่ยนรหัสผ่านเมื่อเข้าสู่ระบบครั้งแรก" />
+          <Typography.Paragraph copyable={{ text: tempPassword.password }} code style={{ fontSize: 18, textAlign: 'center' }}>
+            {tempPassword.password}
+          </Typography.Paragraph>
+        </Modal>
+      )}
 
       {editing && (
         <UserEditor editRow={editRow} saving={save.isPending} editingSelf={!!editRow && editRow.id === me?.id} onSave={(req) => save.mutate({ req, id: editRow?.id })} onCancel={() => setEditing(null)} />

@@ -21,11 +21,11 @@ describe('migration files', () => {
     expect(checksumOf('a\nb')).not.toEqual(checksumOf('a\nc'));
   });
 
-  it('migration ของ BE-2 เรียงลำดับและสร้างตารางครบ', () => {
+  it('migration เรียงลำดับและสร้างตารางครบ', () => {
     const files = loadMigrations(path.join(root, 'database', 'migrations'));
-    expect(files.map((f) => f.version)).toEqual(['0001', '0002', '0003', '0004']);
+    expect(files.map((f) => f.version)).toEqual(['0001', '0002', '0003', '0004', '0005']);
     const all = files.flatMap((f) => f.batches).join('\n');
-    for (const table of ['NumberCounters', 'Users', 'Roles', 'UserRoles', 'SystemSettings', 'AuditLogs']) {
+    for (const table of ['NumberCounters', 'Users', 'Roles', 'UserRoles', 'SystemSettings', 'AuditLogs', 'UserSessions']) {
       expect(all).toContain(`CREATE TABLE dbo.${table}`);
     }
     // CREATE TRIGGER ต้องเป็น batch แรกของตัวเอง
@@ -45,7 +45,7 @@ describe('migration files', () => {
     if (!first || !second) throw new Error('ต้องมี migration');
     const ok = planMigrations(files, [{ version: '0001', checksum: first.checksum }]);
     expect(ok.problems).toEqual([]);
-    expect(ok.pending.map((f) => f.version)).toEqual(['0002', '0003', '0004']);
+    expect(ok.pending.map((f) => f.version)).toEqual(['0002', '0003', '0004', '0005']);
 
     const changed = planMigrations(files, [{ version: '0001', checksum: Buffer.alloc(32) }]);
     expect(changed.problems[0]).toContain('checksum ไม่ตรง');
