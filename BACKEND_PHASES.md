@@ -113,7 +113,7 @@ BE-2 ถึง BE-5 ทำได้ทันทีโดยไม่ต้อง
 ขอบเขต:
 - POST /api/auth/login, POST /api/auth/logout ตาม frontend/src/services/auth.service.ts (response = LoginResponse)
 - รหัสผ่าน hash ด้วย argon2 หรือ bcrypt, rate limit การ login, lock บัญชีชั่วคราวเมื่อผิดหลายครั้ง
-- JWT อายุสั้น (เช่น 30–60 นาที) secret จาก .env และเก็บรายการ token ที่ logout แล้ว หรือ session id ใน DB เพื่อยกเลิกได้จริง
+- ใช้ session ใน DB (ตาราง UserSessions) ไม่ใช้ JWT: token สุ่มยาว เก็บแบบ hash ใน DB มีวันหมดอายุ (idle timeout) logout หรือปิด user แล้วยกเลิก session ได้ทันที ไม่ต้องมี refresh token
 - middleware authenticate + authorize(roles/permissions) ตาม PROJECT_CONTEXT ข้อ 10 และ Permission Matrix ใน SPEC SCREEN 12
   Admin ไม่ได้สิทธิ์อนุมัติ SO อัตโนมัติ
 - API ผู้ใช้ตาม frontend/src/services/user.service.ts (list, create, update, เปิด/ปิดบัญชี, reset password) เฉพาะ Admin
@@ -314,7 +314,7 @@ SAP: [ใส่ URL Service Layer และชื่อ Company DB ทดสอ�
 
 | ส่วน | Frontend เรียกจริง | ร่างใน PROJECT_CONTEXT ข้อ 9 |
 |---|---|---|
-| Auth | POST /auth/login, POST /auth/logout | + refresh, GET /auth/me |
+| Auth | POST /auth/login, POST /auth/logout | + GET /auth/me (ไม่มี refresh เพราะใช้ session ใน DB) |
 | Dashboard | GET /dashboard | GET /dashboard/summary |
 | Documents | GET /documents, GET /documents/:id, GET /documents/by-hash, POST /documents, POST /documents/:id/retry | POST /documents/upload, POST /documents/:id/process, GET /documents/:id/file, GET /documents/:id/status |
 | ไฟล์ต้นฉบับ | ยังไม่มี (mock ใช้ URL ใน browser) | GET /documents/:id/file |
@@ -327,6 +327,6 @@ SAP: [ใส่ URL Service Layer และชื่อ Company DB ทดสอ�
 | Admin | GET /audit-logs, GET /users, GET /settings, PUT /settings/approval-enabled, GET /notifications, POST /notifications/read-all | GET /audit-logs, GET/POST /users, GET/PATCH /settings |
 
 ข้อสังเกต
-- Frontend เก็บ token ใน localStorage/sessionStorage จึงต้องใช้ JWT อายุสั้นและ CSP ที่เข้ม (BE-3, BE-11) ถ้าอยากปลอดภัยกว่านี้ให้เปลี่ยนเป็น httpOnly cookie ภายหลัง
+- Frontend เก็บ session token ใน localStorage/sessionStorage จึงต้องมี session อายุจำกัดและ CSP ที่เข้ม (BE-3, BE-11) ถ้าอยากปลอดภัยกว่านี้ให้เปลี่ยนเป็น httpOnly cookie ภายหลัง
 - `dashboard.service.ts` ส่ง `role` ไปเป็น query param Backend ต้องใช้ role จาก token เท่านั้น ห้ามเชื่อค่านี้
 - Master data ที่ SO Review ต้องใช้ (warehouses, VAT groups, payment terms) ยังไม่มี service ใน Frontend ให้เพิ่มใน BE-7

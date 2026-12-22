@@ -15,7 +15,7 @@
 | Component | Technology |
 |---|---|
 | Frontend | React + Vite + TypeScript, Ant Design |
-| Backend | Node.js + Express + TypeScript |
+| Backend | Node.js 24 LTS + Express + TypeScript |
 | Database / File Storage | Microsoft SQL Server (ไฟล์เก็บเป็น VARBINARY(MAX)), connector `mssql` |
 | Upload | Multer |
 | PDF | PDF.js (viewer), pdf-parse (extraction) |
@@ -25,7 +25,7 @@
 | Validation | Zod |
 | Duplicate Detection | SHA256 |
 | Background / Queue | Node.js Worker + SQL Server Persistent Queue |
-| Auth | Secure Session หรือ JWT + RBAC |
+| Auth | Session ใน SQL Server (`UserSessions`) + RBAC ไม่ใช้ JWT |
 | Logging | Pino + SQL Server |
 | API Docs | Swagger / OpenAPI |
 | Deployment | Internal Web Application |
@@ -118,7 +118,7 @@ Authentication, Authorization, Dashboard, Document Management, File Storage, PDF
 
 แยก Controller / Service / Repository / Middleware / Validator ให้ชัดเจน
 
-## 7. Database (`PASS_AI_SO`)
+## 7. Database (Dev: `PASS_AI_SO_DEV`)
 
 Database แยก ห้ามสร้างตาราง PASS ใน SAP Company Database
 
@@ -137,6 +137,15 @@ Database แยก ห้ามสร้างตาราง PASS ใน SAP Co
 | PostingQueue, SAPPostings | งานและผลการส่ง SAP |
 | AuditLogs | Audit Trail |
 | SystemSettings | ค่าระบบ |
+| UserSessions | Session การ login (ยกเลิกได้ทันที) |
+| MappingHistory | ประวัติการแก้ Mapping |
+| JobLogs | Log ของงานเบื้องหลัง |
+| Notifications, NotificationReadState | การแจ้งเตือนและสถานะอ่าน |
+| NumberCounters | เลขที่เอกสาร |
+| SchemaMigrations | Version ของ migration |
+| Sap* (เช่น SapBusinessPartners, SapItems) | Cache ของ SAP Master Data |
+
+รายละเอียดทุก column อยู่ใน `backend/docs/DB_SCHEMA.md` ปริมาณที่คาด: ประมาณ 100 ไฟล์/วัน เก็บ 5 ปี
 
 กำหนด PK, FK, Unique, Index และ Transaction ให้เหมาะสม ใช้ SQL Migration Scripts คุม version
 
@@ -150,37 +159,31 @@ Exception: `NEED_MAPPING`, `NEED_REVIEW`, `DUPLICATE`, `REJECTED`, `RETRY_WAIT`,
 
 Backend ต้องคุม status transition ไม่ให้ข้ามขั้นตอน ยกเว้นเมื่อปิด Approval: `PENDING_REVIEW → APPROVED` (AUTO) ได้ โดยต้องผ่าน Validation ก่อน
 
-## 9. API Endpoints (ร่าง)
+ตาราง transition ทั้งหมดอยู่ใน `backend/docs/STATE_MACHINE.md`
 
-```
-Auth:        POST /api/auth/login | logout | refresh,  GET /api/auth/me
-Documents:   GET /api/dashboard/summary
-             GET /api/documents,  POST /api/documents/upload
-             GET /api/documents/:id | :id/file | :id/status,  POST /api/documents/:id/process
-SO Review:   GET|PATCH /api/reviews/:id,  POST /api/reviews/:id/validate | submit
-Approval:    GET /api/approvals,  POST /api/approvals/:id/approve | reject | return
-Master Data: GET /api/master-data/customers | items | warehouses | vat-groups | payment-terms | price-lists
-Admin:       GET|POST /api/mappings/customers,  GET|POST /api/mappings/items
-             GET /api/sales-orders,  GET /api/sales-orders/:id
-             GET /api/jobs,  POST /api/jobs/:id/retry
-             GET /api/audit-logs,  GET|POST /api/users,  GET|PATCH /api/settings
-```
-ต้องตรวจ API contract กับ service layer ใน `frontend/src/services/` ก่อนพัฒนา Backend
+## 9. API Endpoints
+
+Contract ที่ใช้จริงอยู่ใน [`backend/docs/API_CONTRACT.md`](backend/docs/API_CONTRACT.md) (45 endpoint ที่ Frontend เรียก และ endpoint ที่ต้องเพิ่ม)
+
+- Backend ทำตาม path ใน `frontend/src/services/` ไม่ใช่ร่างเดิม เช่น `/review/:id`, `/approvals/:id`, `/customer-mappings`, `/processing/jobs`
+- ถ้าต้องเปลี่ยน path หรือรูปข้อมูล ให้แก้ Frontend, Backend และ API_CONTRACT.md พร้อมกันใน phase เดียว
 
 ## 10. User Roles
 
 | Role | สิทธิ์ |
 |---|---|
-| Sales | Upload, ดูเอกสารที่มีสิทธิ์, ดู SO History |
+| Sales | Upload, ดูเอกสารที่ตัวเองอัปโหลดและ SO ของเอกสารนั้นเท่านั้น |
 | Reviewer | Review, แก้ข้อมูล SO, Customer/Item Mapping, Submit for Approval |
 | Approver | ดูคำขออนุมัติ, Approve, Reject, Return for Correction |
 | Admin | User Management, Settings, Processing Monitor, Error Management, Audit Log |
 
-Admin ไม่ได้สิทธิ์อนุมัติ SO อัตโนมัติ Backend ต้องตรวจ permission ทุก request
+- Admin ไม่มีสิทธิ์อนุมัติ SO (เฉพาะ Approver)
+- ห้ามอนุมัติ, Reject หรือ Return เอกสารที่ตัวเองส่งขออนุมัติ
+- Backend ต้องตรวจ permission ทุก request สิทธิ์ราย endpoint อยู่ใน API_CONTRACT.md
 
 ## 11. Duplicate Prevention (3 ระดับ)
 
-1. **File Hash** — SHA256 ของไฟล์ต้นฉบับ
+1. **File Hash** — SHA256 ของไฟล์ต้นฉบับ ยกเว้นไฟล์ที่เอกสารเดิมถูก Reject อัปโหลดซ้ำได้แต่ต้องเตือน
 2. **Business Duplicate** — CardCode + Customer PO Number ตาม Business Rules
 3. **SAP Posting Duplicate** — Integration ID, Posting History และ SAP Orders (พิจารณาสร้าง SAP UDF สำหรับ Integration ID หลัง SAP Administrator อนุมัติ)
 
@@ -208,25 +211,20 @@ C:\Web\pass-mcp-server\
 |-- PROJECT_CONTEXT.md     ไฟล์นี้
 |-- SPEC.md                spec Frontend 13 หน้าจอ
 |-- PHASES.md              คำสั่ง Frontend Phase 1–5
+|-- BACKEND_PHASES.md      คำสั่ง Backend BE-1 ถึง BE-11
 |-- src/                   ว่าง (MCP Server เดิมถูกเอาออกแล้ว)
-|-- frontend/              React + Vite + TS (กำลังพัฒนา)
+|-- frontend/              React + Vite + TS (Phase 1–5 เสร็จแล้ว)
 |   |-- src/ components, layouts, pages, routes, services, hooks, types, mocks, styles
 |   |-- package.json
-|-- backend/               ยังไม่สร้าง (โครงสร้างที่วางแผนไว้ด้านล่าง)
+|-- backend/
+|   |-- docs/              ARCHITECTURE, API_CONTRACT, DB_SCHEMA, STATE_MACHINE, BUSINESS_RULES
+|                          (โค้ดยังไม่สร้าง เริ่มใน BE-2)
 ```
 
-> **ไม่มี MCP Server ในโปรเจกต์แล้ว** — `src/` ว่าง และ `package.json`, `package-lock.json`, `node_modules` ที่ root ถูกลบออกแล้ว ไม่ต้องค้นหาหรือพยายามรักษาโค้ด MCP เดิม
+> **ไม่มี MCP Server ในโปรเจกต์แล้ว** — `src/` ว่าง และ `package.json`, `package-lock.json` ที่ root ถูกลบออกแล้ว ยังเหลือ `node_modules/` เดิมที่ root (ไม่อยู่ใน git และไม่ได้ใช้) ไม่ต้องค้นหาหรือพยายามรักษาโค้ด MCP เดิม
 
-โครงสร้าง Backend ที่วางแผน:
-```
-backend/
-|-- src/ config, controllers, routes, services, repositories, middlewares,
-|        validators, workers, types, utils, app.ts, server.ts
-|-- database/ migrations, seeds
-|-- tests/
-|-- .env.example
-|-- package.json
-```
+โครงสร้าง Backend และรายการ package อยู่ใน `backend/docs/ARCHITECTURE.md` ข้อ 3 และ 4
+
 ตรวจโครงสร้างไฟล์จริงก่อนสร้างหรือแก้ไขเสมอ
 
 ## 15. Development Roadmap
@@ -235,9 +233,9 @@ backend/
 
 | Roadmap | Task | สถานะ |
 |---|---|---|
-| 01 | Frontend Prototype ด้วย Mock Data (= Frontend Phase 1–5 ด้านล่าง) | กำลังทำ (FE-5) |
-| 02 | System Architecture, Database Schema, API Contract | |
-| 03 | Backend Setup | |
+| 01 | Frontend Prototype ด้วย Mock Data (= Frontend Phase 1–5 ด้านล่าง) | ✅ เสร็จ |
+| 02 | System Architecture, Database Schema, API Contract (BE-1) | ✅ เสร็จ |
+| 03 | Backend Setup (BE-2) | ถัดไป |
 | 04 | SQL Server Connection | |
 | 05 | Database Migration | |
 | 06 | Authentication & Authorization | |
@@ -264,7 +262,7 @@ backend/
 | FE-2 | Upload Document + Documents | ✅ เสร็จ |
 | FE-3 | SO Review | ✅ เสร็จ |
 | FE-4 | Approval Center + SO History + Processing Monitor (รวมสวิตช์เปิด/ปิด Approval) | ✅ เสร็จ |
-| FE-5 | Customer/Item Mapping + Audit Log + User Mgmt + Settings + README | 🔄 กำลังทำ |
+| FE-5 | Customer/Item Mapping + Audit Log + User Mgmt + Settings + README | ✅ เสร็จ |
 
 > คำสั่งใน `PHASES.md` เขียนว่า "Phase 1–5" ให้หมายถึง Frontend Phase ไม่ใช่ Roadmap 01–20
 > FE-3 เริ่มก่อน FE-2 เสร็จ ถ้า SO Review ต้องใช้ component จาก FE-2 (DataTable, FileUploader) ให้ตรวจก่อนว่ามีแล้วหรือยัง
@@ -279,16 +277,32 @@ backend/
 - เปลี่ยน Architecture จาก Google Drive เป็น SQL Server
 - ออกแบบ Frontend 13 หน้าจอ, เขียน `SPEC.md` และ `PHASES.md`
 - ตั้ง Claude Code ใน VS Code
-- **Frontend Phase 1–4 เสร็จ** (Phase 4 รวมสวิตช์เปิด/ปิด Approval)
-- เขียนแผน Backend แบ่ง Phase ไว้ใน `BACKEND_PHASES.md` (BE-1 ถึง BE-11) รอผู้ใช้อนุมัติ
+- **Frontend Phase 1–5 เสร็จ** (Phase 4 รวมสวิตช์เปิด/ปิด Approval)
+- เขียนแผน Backend แบ่ง Phase ไว้ใน `BACKEND_PHASES.md` (BE-1 ถึง BE-11)
+- **BE-1 เสร็จ** เอกสารออกแบบใน `backend/docs/` ผู้ใช้อนุมัติแผนแล้ว (2026-12-21)
 
-**กำลังทำ:** Frontend Phase 5 (Master Data + Administration)
+**ถัดไป:** BE-2 (ตั้งโปรเจกต์ Backend + SQL Server + Migration) ต้องติดตั้ง Node.js 24 LTS ก่อน
 
-**ยังไม่เริ่ม:** Backend ทั้งหมด (Roadmap 02–20 = BE-1 ถึง BE-11 ใน `BACKEND_PHASES.md`)
+**ยังไม่เริ่ม:** Roadmap 03–20 = BE-2 ถึง BE-11 ใน `BACKEND_PHASES.md`
 
-**ต้องตรวจสอบ/ตัดสินใจ (ก่อนเริ่ม Backend)**
-- SQL Server: Edition, Version, License, Disk Space, การเชื่อมต่อ
-- SAP Service Layer configuration และ SAP Test Database
+**ผู้ใช้ตัดสินแล้ว (2026-12-21)** ถ้า `BACKEND_PHASES.md` เขียนต่างจากนี้ ให้ยึดรายการนี้
+- Node.js 24 LTS (เครื่องยังเป็น 20.19.6 ซึ่งหมด support แล้ว)
+- Database สำหรับ Dev ชื่อ `PASS_AI_SO_DEV`
+- Session ใน DB แทน JWT
+- Admin ไม่มีสิทธิ์อนุมัติ และห้ามอนุมัติงานตัวเอง
+- Sales เห็นเฉพาะเอกสารที่ตัวเองอัปโหลด
+- ไฟล์ที่ถูก Reject อัปโหลดซ้ำได้แต่ต้องเตือน
+- ปริมาณประมาณ 100 ไฟล์/วัน เก็บ 5 ปี
+
+**ตรวจสภาพแวดล้อม Backend แล้ว (2026-12-21)**
+- SQL Server 2019 Standard (15.0.2000.5 RTM ยังไม่ลง CU) ให้สร้าง DB แยกชื่อ PASS_AI_SO_DEV
+- SAP B1 10.0 (Version 1000160) Service Layer: https://<sap-server>:50000/b1s/v1 login และอ่าน Items ได้ SessionTimeout 30 นาที
+- Company DB ทดสอบ: SAP_COMPANY_TEST_DB (ห้ามใช้ Production)
+
+**ต้องตรวจสอบ/ตัดสินใจ** (คำถามที่เหลืออยู่ใน `backend/docs/ARCHITECTURE.md` ข้อ 7.2)
+- SQL Server: ลง CU ล่าสุด, License, Disk Space สำหรับไฟล์ 5 ปี, วิธี login ของแอป
+- SAP: user เฉพาะของ PASS, certificate, UDF สำหรับ Integration ID
+- กฎธุรกิจ: กรอก `backend/docs/BUSINESS_RULES.md` ก่อน BE-8
 - AI Provider สำหรับ Production, ค่าใช้จ่าย AI, นโยบายส่งเอกสารลูกค้าไป AI (PDPA)
 - PDF Extraction ทำงานจริงกับเอกสารลูกค้าหรือไม่
 
@@ -301,9 +315,9 @@ backend/
 
 บทบาท: Senior Full Stack Developer, System Architect, Database Architect และ SAP Business One Integration Specialist อธิบายทั้งหมดเป็นภาษาไทย
 
-**ตอนนี้ (Frontend Phase):** ทำตามคำสั่งใน `PHASES.md` ทีละ Frontend Phase อ่านเฉพาะโค้ดที่จำเป็น ไม่ต้องวิเคราะห์ทั้งโปรเจกต์
+**ตอนนี้ (Backend Phase):** ทำตามคำสั่งใน `BACKEND_PHASES.md` ทีละ phase และอ่าน `backend/docs/` ก่อนเริ่ม
 
-**หลัง Frontend Phase 1–5 เสร็จครบ** ให้วิเคราะห์ทั้งโปรเจกต์ก่อนเริ่ม Backend:
+**หลัง Frontend Phase 1–5 เสร็จครบ** ให้วิเคราะห์ทั้งโปรเจกต์ก่อนเริ่ม Backend (ทำแล้วใน BE-1):
 1. ตรวจ Workspace, โครงสร้าง Frontend, Node.js และ package versions
 2. ตรวจโค้ดที่เสร็จแล้วและส่วนที่นำกลับมาใช้ได้
 3. ตรวจความสอดคล้องระหว่าง Frontend services กับ API contract ข้อ 9
