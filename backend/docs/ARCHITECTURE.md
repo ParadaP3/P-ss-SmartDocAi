@@ -177,7 +177,43 @@ BE-7 ใช้ SAP Test DB ได้เลยเพราะผู้ใช้�
 
 กฎธุรกิจ (D6) กรอกใน [BUSINESS_RULES.md](BUSINESS_RULES.md) ก่อน BE-8
 
-## 8. สิ่งที่แก้ใน PROJECT_CONTEXT.md แล้ว (2026-12-21)
+## 8. ผล BE-2 (2026-12-22)
+
+| เรื่อง | ผล |
+|---|---|
+| Database | `PASS_AI_SO_DEV` บน SQL Server 2019 Standard (15.0.2000.5), collation `Thai_CI_AS` ตรงกับ Server |
+| Migration | 0001–0004 รันแล้ว รัน `migrate` และ `seed` ซ้ำไม่ error และข้อมูลไม่ซ้ำ |
+| Seed | Roles 4 ตัว, SystemSettings 15 ค่า, `approval.approvalEnabled = true` |
+| READ_COMMITTED_SNAPSHOT | ON (เปิดโดย `npm run migrate` ต้องไม่มี connection อื่นเปิด DB อยู่ ไม่ใช้ `ROLLBACK IMMEDIATE`) |
+| AuditLogs | UPDATE/DELETE ถูก trigger กัน (ทดสอบใน transaction แล้ว rollback) |
+| สิทธิ์ข้าม Database | `HAS_DBACCESS('SAP_COMPANY_TEST_DB') = 0` สำหรับ `pass_ai_dev` |
+| `GET /api/health` | 200 กับ DB จริง |
+| กันแตะ Database อื่น | `migrate`/`seed` รันเฉพาะ DB ที่ชื่อขึ้นต้นด้วย `PASS_AI_SO` และตรวจ `DB_NAME()` หลังต่อแล้ว |
+
+## 9. งานที่ต้องทำก่อน Production (BE-11)
+
+### 9.1 แยก account ที่รัน migration ออกจาก account ของแอป
+
+Dev ใช้ `pass_ai_dev` ซึ่งเป็น **db_owner** ทั้งรัน migration และรันแอป ใน Test/Production **ห้ามทำแบบนี้**
+
+| Account | ใช้ทำ | สิทธิ์ |
+|---|---|---|
+| migration (เช่น `pass_ai_migrator`) | `npm run migrate`, `npm run seed` ตอน deploy เท่านั้น ไม่อยู่ใน `.env` ของแอปที่รันประจำ | db_owner ของ Database PASS เท่านั้น |
+| แอป (เช่น `pass_ai_app`) | API และ worker | **ห้ามเป็น db_owner** ให้เฉพาะ SELECT/INSERT/UPDATE/DELETE ในตารางที่ใช้ (หรือ db_datareader + db_datawriter), DENY UPDATE, DELETE บน `AuditLogs`, ไม่มีสิทธิ์ DDL, `ALTER DATABASE`, `VIEW SERVER STATE` และไม่มี user ใน Database อื่น (รวม SAP Company DB) |
+
+เหตุผล: ถ้าแอปถูกเจาะ (เช่น SQL injection ที่หลุดรอด) account ที่ไม่ใช่ db_owner จะลบตาราง ปิด trigger ของ AuditLogs หรือแก้ schema ไม่ได้
+ต้องแก้ `scripts/lib/dbScript.ts` ให้ migrate/seed อ่าน credential ชุดแยก (เช่น `MIGRATION_DB_USER`/`MIGRATION_DB_PASSWORD`) และให้ API ตรวจตอนเริ่มว่าไม่ได้เป็น db_owner ใน production
+
+### 9.2 ให้ระบบเชื่อ certificate ของ SQL Server จริง
+
+Dev ตั้ง `DB_TRUST_SERVER_CERTIFICATE=true` เพราะ SQL Server ใช้ certificate แบบ self-signed (ยังเข้ารหัสแต่ไม่ตรวจว่าเป็นเครื่องจริง) Production ระบบไม่ยอมเริ่มถ้าตั้งค่านี้ ก่อนขึ้น Production ต้อง:
+1. ออก certificate ให้ SQL Server จาก CA ขององค์กร (ชื่อใน certificate ตรงกับชื่อเครื่องที่ใช้ใน `DB_SERVER`) หรืออย่างน้อย export certificate ปัจจุบัน
+2. ตั้งใน SQL Server Configuration Manager แล้ว restart service (ประสานผู้ดูแล เพราะมี SAP อยู่บน Server เดียวกัน)
+3. ให้เครื่อง Backend เชื่อ CA: import เข้า Trusted Root ของ Windows แล้วรัน Node ด้วย `--use-system-ca` หรือชี้ไฟล์ CA ด้วย `NODE_EXTRA_CA_CERTS`
+4. ตั้ง `DB_TRUST_SERVER_CERTIFICATE=false` และทดสอบ `npm run migrate:status` กับ `GET /api/health`
+ห้ามใช้ `NODE_TLS_REJECT_UNAUTHORIZED=0`
+
+## 10. สิ่งที่แก้ใน PROJECT_CONTEXT.md แล้ว (2026-12-21)
 
 - ข้อ 7: ชื่อ Database และตารางที่เพิ่ม (UserSessions, MappingHistory, JobLogs, Notifications, NotificationReadState, NumberCounters, SchemaMigrations, ตาราง Sap*)
 - ข้อ 9: แทนที่ร่างด้วยลิงก์ไป API_CONTRACT.md

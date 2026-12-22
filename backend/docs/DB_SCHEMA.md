@@ -1,6 +1,6 @@
 # Database Schema
 
-> สถานะ: อนุมัติแล้ว 2026-12-21 ยังไม่มีการสร้าง Database หรือ migration
+> สถานะ: อนุมัติแล้ว 2026-12-21 · BE-2 (2026-12-22) สร้างตารางของ BE-2 ใน `PASS_AI_SO_DEV` แล้ว (migration 0001–0004)
 > เป้าหมาย: SQL Server 2019 Standard, Database แยกจาก SAP ชื่อ `PASS_AI_SO_DEV` สำหรับ Dev
 > รหัส `Q-..` ดู [ARCHITECTURE.md](ARCHITECTURE.md) ข้อ 7
 
@@ -13,7 +13,7 @@
 | วันเวลา | `datetime2(3)` เก็บ UTC ค่าเริ่มต้น `SYSUTCDATETIME()` วันที่ในเอกสารใช้ `date` |
 | จำนวนและราคา | `decimal(19,6)` ยอดเงิน `decimal(19,4)` ห้ามใช้ `float` หรือ `money` |
 | สถานะ | `varchar(20)` + CHECK ตามค่าใน `frontend/src/types` |
-| JSON | `nvarchar(max)` + `CHECK (ISJSON(...) = 1)` |
+| JSON | `nvarchar(max)` + `CHECK (ISJSON(...) = 1)` สำหรับ object/array ถ้าเก็บค่าเดี่ยวได้ (เช่น SystemSettings) ดูสูตรใน SystemSettings เพราะ `ISJSON` ของ SQL Server 2019 ไม่รับ scalar |
 | FK | `ON DELETE NO ACTION` ทั้งหมด ไม่ลบข้อมูลธุรกิจจริง ใช้สถานะแทน |
 | Collation | ใช้ตาม Server (ตรวจด้วย `SERVERPROPERTY('Collation')` ใน BE-2) เพื่อเลี่ยงปัญหากับ tempdb |
 | Snapshot | เปิด `READ_COMMITTED_SNAPSHOT` เพื่อไม่ให้หน้าจอรอ lock ของ worker |
@@ -421,16 +421,18 @@ Retry ใช้แถวและ IntegrationId เดิม ถ้าอนุ�
 | RequestId / IpAddress | varchar(50) / varchar(45) | ? | |
 
 **IX** `(LoggedAt DESC)`, `(DocumentId, LoggedAt DESC)`, `(Username, LoggedAt DESC)`, `(Action, LoggedAt DESC)`
-DB user ของแอปได้แค่ INSERT และ SELECT ในตารางนี้ (DENY UPDATE, DELETE)
+กันแก้/ลบด้วย trigger `TR_AuditLogs_Immutable` (INSTEAD OF UPDATE, DELETE → THROW 51000 และ rollback ทั้ง transaction) ใช้ได้แม้ user เป็น db_owner
+Production: DB user ของแอปได้แค่ INSERT และ SELECT ในตารางนี้ (DENY UPDATE, DELETE เพิ่มจาก trigger) ดู [ARCHITECTURE.md](ARCHITECTURE.md) ข้อ 9
 
 ### SystemSettings
 | Column | Type | Null | หมายเหตุ |
 |---|---|---|---|
 | SettingKey | varchar(100) | N | **PK** เช่น `approval.approvalEnabled` |
-| SettingValue | nvarchar(max) | N | JSON |
+| SettingValue | nvarchar(max) | N | JSON ค่าเดียว (scalar, array หรือ object) |
 | UpdatedBy / UpdatedAt | varchar(50) / datetime2(3) | N | |
 
 ห้ามเก็บ secret (รหัส SAP, API key อยู่ใน `.env`) ตัวตรวจ `approvalEnabled` อ่านใน transaction เดียวกับการเปลี่ยนสถานะด้วย `WITH (HOLDLOCK)` เพื่อกัน Admin สลับค่าระหว่างทาง
+CHECK (migration 0004): `ISJSON(CONCAT('[', v, ']')) = 1 AND ISJSON(CONCAT('{"v":', v, '}')) = 1` รับ `20`, `true`, `"th"`, `["A"]`, `{"a":1}` และปฏิเสธ `''`, `1,2`, `abc` (ทดสอบกับ DB จริงแล้ว)
 Seed: `approval.approvalEnabled = true`, `approval.approverRoles = ["APPROVER"]` (แก้ผ่านหน้าเว็บไม่ได้), ค่าอื่นตาม `mocks/settings.ts` ยกเว้น `sap.*` และ `ai.*`
 
 ### Notifications *(เพิ่ม)*

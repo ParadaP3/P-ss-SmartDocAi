@@ -218,7 +218,10 @@ C:\Web\pass-mcp-server\
 |   |-- package.json
 |-- backend/
 |   |-- docs/              ARCHITECTURE, API_CONTRACT, DB_SCHEMA, STATE_MACHINE, BUSINESS_RULES
-|                          (โค้ดยังไม่สร้าง เริ่มใน BE-2)
+|   |-- src/               Express + TypeScript (config, routes, controllers, services, middlewares, ...)
+|   |-- database/          migrations/ (NNNN_name.sql), seeds/
+|   |-- scripts/           migrate.ts, seed.ts
+|   |-- tests/             Vitest + Supertest
 ```
 
 > **ไม่มี MCP Server ในโปรเจกต์แล้ว** — `src/` ว่าง และ `package.json`, `package-lock.json` ที่ root ถูกลบออกแล้ว ยังเหลือ `node_modules/` เดิมที่ root (ไม่อยู่ใน git และไม่ได้ใช้) ไม่ต้องค้นหาหรือพยายามรักษาโค้ด MCP เดิม
@@ -235,10 +238,10 @@ C:\Web\pass-mcp-server\
 |---|---|---|
 | 01 | Frontend Prototype ด้วย Mock Data (= Frontend Phase 1–5 ด้านล่าง) | ✅ เสร็จ |
 | 02 | System Architecture, Database Schema, API Contract (BE-1) | ✅ เสร็จ |
-| 03 | Backend Setup (BE-2) | ถัดไป |
-| 04 | SQL Server Connection | |
-| 05 | Database Migration | |
-| 06 | Authentication & Authorization | |
+| 03 | Backend Setup (BE-2) | ✅ เสร็จ |
+| 04 | SQL Server Connection | ✅ เสร็จ |
+| 05 | Database Migration | ✅ เสร็จ |
+| 06 | Authentication & Authorization (BE-3) | ถัดไป |
 | 07 | Document Upload & SQL File Storage | |
 | 08 | เชื่อม Upload และ Documents UI | |
 | 09 | PDF Viewer & Extraction | |
@@ -280,13 +283,16 @@ C:\Web\pass-mcp-server\
 - **Frontend Phase 1–5 เสร็จ** (Phase 4 รวมสวิตช์เปิด/ปิด Approval)
 - เขียนแผน Backend แบ่ง Phase ไว้ใน `BACKEND_PHASES.md` (BE-1 ถึง BE-11)
 - **BE-1 เสร็จ** เอกสารออกแบบใน `backend/docs/` ผู้ใช้อนุมัติแผนแล้ว (2026-12-21)
+- **BE-2 เสร็จ** (2026-12-22) Node.js 24.24.0, migration 0001–0004 และ seed ใน `PASS_AI_SO_DEV`, `GET /api/health` ผ่านกับ DB จริง ผลตรวจใน `backend/docs/ARCHITECTURE.md` ข้อ 8
 
-**ถัดไป:** BE-2 (ตั้งโปรเจกต์ Backend + SQL Server + Migration) ต้องติดตั้ง Node.js 24 LTS ก่อน
+**ถัดไป:** BE-3 (Authentication + RBAC + User Management)
 
-**ยังไม่เริ่ม:** Roadmap 03–20 = BE-2 ถึง BE-11 ใน `BACKEND_PHASES.md`
+**ยังไม่เริ่ม:** Roadmap 06–20 = BE-3 ถึง BE-11 ใน `BACKEND_PHASES.md`
+
+**ค้างไว้ทำใน BE-11:** แยก account migration/แอป (แอปห้ามเป็น db_owner) และให้ระบบเชื่อ certificate ของ SQL Server จริง (`ARCHITECTURE.md` ข้อ 9)
 
 **ผู้ใช้ตัดสินแล้ว (2026-12-21)** ถ้า `BACKEND_PHASES.md` เขียนต่างจากนี้ ให้ยึดรายการนี้
-- Node.js 24 LTS (เครื่องยังเป็น 20.19.6 ซึ่งหมด support แล้ว)
+- Node.js 24 LTS (ติดตั้งแล้ว 24.24.0)
 - Database สำหรับ Dev ชื่อ `PASS_AI_SO_DEV`
 - Session ใน DB แทน JWT
 - Admin ไม่มีสิทธิ์อนุมัติ และห้ามอนุมัติงานตัวเอง

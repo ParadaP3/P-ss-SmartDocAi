@@ -1,0 +1,80 @@
+import sql from 'mssql';
+import type { Env } from './env.js';
+
+export type DbConfig = Pick<
+  Env,
+  | 'DB_SERVER'
+  | 'DB_PORT'
+  | 'DB_INSTANCE'
+  | 'DB_NAME'
+  | 'DB_USER'
+  | 'DB_PASSWORD'
+  | 'DB_ENCRYPT'
+  | 'DB_TRUST_SERVER_CERTIFICATE'
+  | 'DB_POOL_MAX'
+  | 'DB_CONNECT_TIMEOUT_MS'
+  | 'DB_REQUEST_TIMEOUT_MS'
+>;
+
+export function buildMssqlConfig(env: DbConfig, appName = 'PASS-AI-SO-API'): sql.config {
+  return {
+    server: env.DB_SERVER,
+    // named instance ใช้ SQL Browser หา port เอง จึงไม่ส่ง port
+    ...(env.DB_INSTANCE ? {} : { port: env.DB_PORT }),
+    database: env.DB_NAME,
+    user: env.DB_USER,
+    password: env.DB_PASSWORD,
+    connectionTimeout: env.DB_CONNECT_TIMEOUT_MS,
+    requestTimeout: env.DB_REQUEST_TIMEOUT_MS,
+    pool: { min: 0, max: env.DB_POOL_MAX, idleTimeoutMillis: 30_000 },
+    options: {
+      encrypt: env.DB_ENCRYPT,
+      trustServerCertificate: env.DB_TRUST_SERVER_CERTIFICATE,
+      ...(env.DB_INSTANCE ? { instanceName: env.DB_INSTANCE } : {}),
+      appName,
+      enableArithAbort: true,
+    },
+  };
+}
+
+/**
+ * connection pool ตัวเดียวต่อ process
+ * ทุกคำสั่ง SQL ต้องส่งค่าผ่าน request.input() (parameterized) ห้ามต่อ string
+ */
+export class Database {
+  private pool: sql.ConnectionPool | undefined;
+  private connecting: Promise<sql.ConnectionPool> | undefined;
+
+  constructor(private readonly config: sql.config) {}
+
+  async getPool(): Promise<sql.ConnectionPool> {
+    if (this.pool?.connected) return this.pool;
+    if (!this.connecting) {
+      const pool = new sql.ConnectionPool(this.config);
+      this.connecting = pool
+        .connect()
+        .then((p) => {
+          this.pool = p;
+          return p;
+        })
+        .finally(() => {
+          this.connecting = undefined;
+        });
+    }
+    return this.connecting;
+  }
+
+  /** ใช้กับ /api/health: คืน true ถ้า query ง่าย ๆ ผ่าน และเป็น Database ที่ตั้งค่าไว้จริง */
+  async ping(): Promise<boolean> {
+    const pool = await this.getPool();
+    const result = await pool.request().query<{ ok: number; db: string }>('SELECT 1 AS ok, DB_NAME() AS db');
+    const row = result.recordset[0];
+    return row?.ok === 1 && row.db.toLowerCase() === String(this.config.database).toLowerCase();
+  }
+
+  async close(): Promise<void> {
+    const pool = this.pool;
+    this.pool = undefined;
+    if (pool) await pool.close();
+  }
+}

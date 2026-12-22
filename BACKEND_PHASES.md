@@ -300,6 +300,8 @@ SAP: [ใส่ URL Service Layer และชื่อ Company DB ทดสอ�
   ทั้งแบบเปิดและปิด Approval
 - คู่มือ deploy ใน backend/README.md: build, migrate, รัน API และ worker เป็น service, reverse proxy + HTTPS,
   backup/restore SQL Server, แยก .env Dev/Test/Production
+- แยก account ของ migration ออกจาก account ของแอป account ของแอปห้ามเป็น db_owner (backend/docs/ARCHITECTURE.md ข้อ 9.1)
+- ให้ Backend เชื่อ certificate ของ SQL Server จริง แล้วตั้ง DB_TRUST_SERVER_CERTIFICATE=false (ARCHITECTURE.md ข้อ 9.2)
 - checklist ก่อนเปิด SAP Production (ต้องให้ผู้ใช้อนุมัติทีละข้อ ห้ามเปิดเอง)
 - อัปเดต PROJECT_CONTEXT ข้อ 15–16
 
