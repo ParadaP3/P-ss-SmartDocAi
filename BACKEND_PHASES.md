@@ -298,6 +298,7 @@ SAP: [ใส่ URL Service Layer และชื่อ Company DB ทดสอ�
   (parameterized SQL ทุกที่, AuthZ ทุก route, rate limit, CORS, headers, ไม่มี secret ใน log/response/frontend, npm audit)
 - integration test end-to-end: upload → extract (mock) → map → review → approve → post (mock SAP) → completed
   ทั้งแบบเปิดและปิด Approval
+- test อัตโนมัติของ Frontend เส้นทางหลัก Login → Upload → Review → Approve → SO History (เดิมคือข้อค้าง OC-5 ใน CHECKLIST.md)
 - คู่มือ deploy ใน backend/README.md: build, migrate, รัน API และ worker เป็น service, reverse proxy + HTTPS,
   backup/restore SQL Server, แยก .env Dev/Test/Production
 - แยก account ของ migration ออกจาก account ของแอป account ของแอปห้ามเป็น db_owner (backend/docs/ARCHITECTURE.md ข้อ 9.1)

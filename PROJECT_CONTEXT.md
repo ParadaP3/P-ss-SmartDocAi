@@ -241,8 +241,8 @@ C:\Web\pass-mcp-server\
 | 03 | Backend Setup (BE-2) | ✅ เสร็จ |
 | 04 | SQL Server Connection | ✅ เสร็จ |
 | 05 | Database Migration | ✅ เสร็จ |
-| 06 | Authentication & Authorization (BE-3) | ถัดไป |
-| 07 | Document Upload & SQL File Storage | |
+| 06 | Authentication & Authorization (BE-3) | ✅ เสร็จ |
+| 07 | Document Upload & SQL File Storage | ถัดไป |
 | 08 | เชื่อม Upload และ Documents UI | |
 | 09 | PDF Viewer & Extraction | |
 | 10 | Background Processing Queue | |
@@ -272,7 +272,7 @@ C:\Web\pass-mcp-server\
 
 พัฒนาและทดสอบทีละ phase ห้ามเชื่อม SAP Production ก่อนระบบ Approval และ Duplicate Prevention พร้อม
 
-## 16. Current Status (2026-12-21)
+## 16. Current Status (2026-12-22)
 
 **เสร็จแล้ว**
 - ติดตั้ง Node.js และ npm, สร้าง `C:\Web\pass-mcp-server`
@@ -284,10 +284,13 @@ C:\Web\pass-mcp-server\
 - เขียนแผน Backend แบ่ง Phase ไว้ใน `BACKEND_PHASES.md` (BE-1 ถึง BE-11)
 - **BE-1 เสร็จ** เอกสารออกแบบใน `backend/docs/` ผู้ใช้อนุมัติแผนแล้ว (2026-12-21)
 - **BE-2 เสร็จ** (2026-12-22) Node.js 24.24.0, migration 0001–0004 และ seed ใน `PASS_AI_SO_DEV`, `GET /api/health` ผ่านกับ DB จริง ผลตรวจใน `backend/docs/ARCHITECTURE.md` ข้อ 8
+- **BE-3 เสร็จ** (2026-12-22) login/logout/session ใน DB, RBAC, User Management API, migration 0005, ผู้ใช้ dev 4 role ตรวจกับ API จริงผ่าน ผลใน `backend/docs/ARCHITECTURE.md` ข้อ 8.1
 
-**ถัดไป:** BE-3 (Authentication + RBAC + User Management)
+**ถัดไป:** BE-4 (Upload + เก็บไฟล์ใน SQL + Documents API + เชื่อม UI)
 
-**ยังไม่เริ่ม:** Roadmap 06–20 = BE-3 ถึง BE-11 ใน `BACKEND_PHASES.md`
+**ยังไม่เริ่ม:** Roadmap 07–20 = BE-4 ถึง BE-11 ใน `BACKEND_PHASES.md`
+
+**สถานะรายงานและผลตรวจล่าสุด:** ดู `CHECKLIST.md` (อัปเดตทุกครั้งที่จบงานหรือพบ error)
 
 **ค้างไว้ทำใน BE-11:** แยก account migration/แอป (แอปห้ามเป็น db_owner) และให้ระบบเชื่อ certificate ของ SQL Server จริง (`ARCHITECTURE.md` ข้อ 9)
 

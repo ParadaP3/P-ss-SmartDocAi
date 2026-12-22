@@ -1,5 +1,8 @@
 # PROGRESS — Phase 5
 
+> **ไฟล์นี้เป็นบันทึกของ Frontend Phase 5 (2026-12-21) ไม่อัปเดตแล้ว** สถานะปัจจุบันและผลตรวจล่าสุดของทุกงานดูที่ [CHECKLIST.md](CHECKLIST.md)
+> ข้อความด้านล่างที่ว่า `phase-5` ยังไม่ได้ push ล้าสมัยแล้ว commit Phase 5 (`4c0427e`) อยู่ใน `origin/main` แล้ว
+
 อัปเดตล่าสุด: 2026-12-21
 
 **สถานะ:** งานตามขอบเขต Phase 5 ใน [PHASES.md](PHASES.md) เสร็จครบ บั๊กฟอร์มแก้แล้ว `npm run build` ผ่าน commit ไว้ที่ branch `phase-5` ยังไม่ได้ push
