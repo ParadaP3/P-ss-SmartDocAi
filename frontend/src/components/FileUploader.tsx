@@ -14,15 +14,25 @@ export interface UploadItem<R = unknown> {
   status: UploadItemStatus;
   progress: number;
   message?: string;
+  /** message เป็นคำเตือน (ยังอัปโหลดได้) ไม่ใช่ข้อผิดพลาด */
+  warning?: boolean;
   result?: R;
 }
+
+/**
+ * ผลตรวจไฟล์ซ้ำกับข้อมูลในระบบ
+ * - string = ซ้ำ ห้ามอัปโหลด
+ * - { warning } = ซ้ำกับเอกสารที่อัปโหลดซ้ำได้ (เช่น เคยถูก Reject) แสดงคำเตือนแล้วอัปโหลดต่อได้
+ * - undefined = ไม่ซ้ำ
+ */
+export type DuplicateCheckResult = string | { warning: string } | undefined;
 
 interface Props<R> {
   /** นามสกุลที่รองรับ (ตัวพิมพ์เล็ก ไม่มีจุด) */
   accept?: string[];
   maxSizeMb?: number;
-  /** ตรวจไฟล์ซ้ำกับข้อมูลในระบบ คืนข้อความเมื่อซ้ำ */
-  checkDuplicate?: (sha256: string) => Promise<string | undefined>;
+  /** ตรวจไฟล์ซ้ำกับข้อมูลในระบบ (ดู DuplicateCheckResult) */
+  checkDuplicate?: (sha256: string) => Promise<DuplicateCheckResult>;
   /** ส่งไฟล์ขึ้นระบบ เรียกหลัง progress จำลองถึง 90% */
   onUpload: (file: File, sha256: string) => Promise<R>;
   onUploaded?: (result: R, item: UploadItem<R>) => void;
@@ -104,7 +114,9 @@ export const FileUploader = <R,>({
           continue;
         }
         const dupRemote = checkDuplicate ? await checkDuplicate(sha) : undefined;
-        patch(it.uid, dupRemote ? { sha256: sha, status: 'duplicate', message: dupRemote } : { sha256: sha, status: 'ready' });
+        if (typeof dupRemote === 'string') patch(it.uid, { sha256: sha, status: 'duplicate', message: dupRemote });
+        else if (dupRemote) patch(it.uid, { sha256: sha, status: 'ready', message: dupRemote.warning, warning: true });
+        else patch(it.uid, { sha256: sha, status: 'ready' });
         // อัปเดต ref ทันทีเพื่อให้ไฟล์ถัดไปตรวจซ้ำได้
         itemsRef.current = itemsRef.current.map((o) => (o.uid === it.uid ? { ...o, sha256: sha } : o));
       } catch {
@@ -122,7 +134,8 @@ export const FileUploader = <R,>({
   const uploadOne = (it: UploadItem<R>) =>
     new Promise<void>((resolve) => {
       canceled.current.delete(it.uid);
-      patch(it.uid, { status: 'uploading', progress: 0, message: undefined });
+      // คำเตือนไฟล์ซ้ำยังแสดงอยู่ระหว่างอัปโหลด ข้อความอื่นล้างออก
+      patch(it.uid, it.warning ? { status: 'uploading', progress: 0 } : { status: 'uploading', progress: 0, message: undefined });
       let progress = 0;
       const t = setInterval(async () => {
         if (canceled.current.has(it.uid)) {
@@ -140,7 +153,7 @@ export const FileUploader = <R,>({
           patch(it.uid, { status: 'done', progress: 100, result });
           onUploaded?.(result, done);
         } catch (e) {
-          patch(it.uid, { status: 'error', message: e instanceof Error ? e.message : 'อัปโหลดไม่สำเร็จ' });
+          patch(it.uid, { status: 'error', warning: false, message: e instanceof Error ? e.message : 'อัปโหลดไม่สำเร็จ' });
         }
         resolve();
       }, 180);
@@ -155,7 +168,7 @@ export const FileUploader = <R,>({
   const cancel = (uid: string) => {
     canceled.current.add(uid);
     stopTimer(uid);
-    patch(uid, { status: 'canceled', progress: 0, message: 'ยกเลิกการอัปโหลด' });
+    patch(uid, { status: 'canceled', progress: 0, warning: false, message: 'ยกเลิกการอัปโหลด' });
   };
 
   const cancelAll = () => items.filter((i) => i.status === 'uploading' && i.progress < 90).forEach((i) => cancel(i.uid));
@@ -279,7 +292,10 @@ export const FileUploader = <R,>({
                       <Progress percent={it.progress} size="small" status={it.status === 'done' ? 'success' : 'active'} style={{ margin: 0 }} />
                     )}
                     {it.message && (
-                      <Typography.Text type={it.status === 'canceled' ? 'secondary' : 'danger'} style={{ display: 'block', fontSize: 12 }}>
+                      <Typography.Text
+                        type={it.status === 'canceled' ? 'secondary' : it.warning ? 'warning' : 'danger'}
+                        style={{ display: 'block', fontSize: 12 }}
+                      >
                         {it.message}
                       </Typography.Text>
                     )}

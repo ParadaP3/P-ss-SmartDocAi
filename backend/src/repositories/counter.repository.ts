@@ -18,6 +18,22 @@ OUTPUT inserted.LastNumber;`);
   return n;
 }
 
+/** ปีตามเวลา Asia/Bangkok (UTC+7 ไม่มี daylight saving) */
+export function bangkokYear(now = new Date()): number {
+  return new Date(now.getTime() + 7 * 3600_000).getUTCFullYear();
+}
+
+/** เลขเอกสาร เช่น DOC-2026-0001 (เริ่มนับใหม่ทุกปี) */
+export async function nextDocumentNo(q: Queryable, now = new Date()): Promise<string> {
+  const year = bangkokYear(now);
+  return `DOC-${year}-${String(await nextNumber(q, 'DOC', year)).padStart(4, '0')}`;
+}
+
+/** เลขงานใน ProcessingQueue เช่น JOB-0001 */
+export async function nextJobNo(q: Queryable): Promise<string> {
+  return `JOB-${String(await nextNumber(q, 'JOB', 0)).padStart(4, '0')}`;
+}
+
 /** รหัสผู้ใช้ เช่น USR-01, USR-123 (ตาม mock ของ Frontend) */
 export async function nextUserNo(q: Queryable): Promise<string> {
   return `USR-${String(await nextNumber(q, 'USR', 0)).padStart(2, '0')}`;

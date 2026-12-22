@@ -33,6 +33,19 @@ const PAD = 16;
 
 const isPdf = (url: string, fileType?: string) => (fileType ? fileType.toUpperCase() === 'PDF' : /\.pdf($|\?)/i.test(url));
 
+/**
+ * ชื่อไฟล์ตอนดาวน์โหลด
+ * - blob: URL (ไฟล์จาก Backend หรือที่เพิ่งอัปโหลด) ไม่มีนามสกุลใน URL ใช้ชื่อเดิมของเอกสาร (API_CONTRACT.md ข้อ 5 #5)
+ * - URL ปกติ (ไฟล์ตัวอย่างของ Mock เช่น .svg) ใช้นามสกุลตาม URL เหมือนเดิม
+ */
+const downloadFileName = (fileName: string, url?: string, fileType?: string) => {
+  if (!url) return fileName;
+  if (url.startsWith('blob:')) {
+    return /\.[A-Za-z0-9]{2,5}$/.test(fileName) ? fileName : `${fileName}.${fileType?.toLowerCase() ?? 'bin'}`;
+  }
+  return `${fileName.replace(/\.[^.]+$/, '')}.${url.split('.').pop()?.split('?')[0] ?? 'bin'}`;
+};
+
 /** แสดงเอกสารต้นฉบับ PDF / รูปภาพ พร้อม page nav, zoom, rotate, fit width, full screen, download */
 export const DocumentViewer = ({ url, fileName, fileType }: Props) => {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -100,7 +113,7 @@ export const DocumentViewer = ({ url, fileName, fileType }: Props) => {
 
   const renderWidth = Math.round((areaWidth - PAD * 2) * zoom);
   const totalPages = pdf ? numPages : 1;
-  const downloadName = url ? `${fileName.replace(/\.[^.]+$/, '')}.${url.split('.').pop()?.split('?')[0] ?? 'bin'}` : fileName;
+  const downloadName = downloadFileName(fileName, url, fileType);
 
   const tool = (title: string, icon: ReactNode, onClick: () => void, disabled = false) => (
     <Tooltip title={title}>

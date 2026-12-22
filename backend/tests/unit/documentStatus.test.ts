@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { allowedTransitions, canTransition, DOCUMENT_STATUSES, type DocumentStatus } from '../../src/domain/documentStatus.js';
+import { documentScope } from '../../src/services/document.service.js';
+
+/** คู่ from → to ทั้งหมดจาก backend/docs/STATE_MACHINE.md ข้อ 3 (#1–#36) เขียนแยกจากโค้ดเพื่อเทียบกัน */
+const EXPECTED: [DocumentStatus, DocumentStatus][] = [
+  ['NEW', 'QUEUED'],
+  ['QUEUED', 'PROCESSING'],
+  ['PROCESSING', 'EXTRACTED'], ['PROCESSING', 'NEED_REVIEW'],
+  ['EXTRACTED', 'MAPPED'], ['EXTRACTED', 'NEED_MAPPING'],
+  ['MAPPED', 'VALIDATED'], ['MAPPED', 'NEED_REVIEW'], ['MAPPED', 'DUPLICATE'],
+  ['VALIDATED', 'PENDING_REVIEW'],
+  ['PROCESSING', 'RETRY_WAIT'], ['EXTRACTED', 'RETRY_WAIT'], ['MAPPED', 'RETRY_WAIT'],
+  ['PROCESSING', 'ERROR'], ['EXTRACTED', 'ERROR'], ['MAPPED', 'ERROR'],
+  ['PROCESSING', 'QUEUED'], ['EXTRACTED', 'QUEUED'], ['MAPPED', 'QUEUED'],
+  ['NEED_MAPPING', 'PENDING_REVIEW'], ['NEED_MAPPING', 'QUEUED'],
+  ['NEED_REVIEW', 'PENDING_REVIEW'],
+  ['NEED_MAPPING', 'REJECTED'], ['PENDING_REVIEW', 'REJECTED'], ['NEED_REVIEW', 'REJECTED'],
+  ['PENDING_REVIEW', 'PENDING_APPROVAL'], ['PENDING_REVIEW', 'APPROVED'],
+  ['PENDING_APPROVAL', 'APPROVED'], ['PENDING_APPROVAL', 'NEED_REVIEW'], ['PENDING_APPROVAL', 'REJECTED'],
+  ['APPROVED', 'POSTING'],
+  ['POSTING', 'COMPLETED'], ['POSTING', 'NEED_REVIEW'], ['POSTING', 'RETRY_WAIT'], ['POSTING', 'ERROR'],
+  ['POSTING', 'POSTING_UNKNOWN'], ['POSTING', 'APPROVED'],
+  ['POSTING_UNKNOWN', 'COMPLETED'], ['POSTING_UNKNOWN', 'ERROR'],
+  ['RETRY_WAIT', 'PROCESSING'], ['RETRY_WAIT', 'POSTING'],
+  ['ERROR', 'QUEUED'], ['ERROR', 'APPROVED'], ['ERROR', 'NEED_REVIEW'],
+  ['DUPLICATE', 'NEED_REVIEW'],
+];
+
+const key = ([a, b]: [string, string]) => `${a}→${b}`;
+
+describe('state machine ของเอกสาร', () => {
+  it('คู่ที่อนุญาตตรงกับตารางใน STATE_MACHINE.md ทุกคู่ ไม่ขาดไม่เกิน', () => {
+    expect(allowedTransitions().map(key).sort()).toEqual(EXPECTED.map(key).sort());
+  });
+
+  it('ทุกคู่ที่ไม่อยู่ในตารางถูกปฏิเสธ', () => {
+    const allowed = new Set(EXPECTED.map(key));
+    let rejected = 0;
+    for (const from of DOCUMENT_STATUSES) {
+      for (const to of DOCUMENT_STATUSES) {
+        if (allowed.has(key([from, to]))) continue;
+        expect(canTransition(from, to), key([from, to])).toBe(false);
+        rejected += 1;
+      }
+    }
+    expect(rejected).toBe(18 * 18 - EXPECTED.length);
+  });
+
+  it('COMPLETED และ REJECTED เป็นสถานะสุดท้าย', () => {
+    for (const to of DOCUMENT_STATUSES) {
+      expect(canTransition('COMPLETED', to)).toBe(false);
+      expect(canTransition('REJECTED', to)).toBe(false);
+    }
+  });
+
+  it('POSTING_UNKNOWN ไปทาง retry ไม่ได้ (ต้องตรวจ SAP ก่อน)', () => {
+    for (const to of ['RETRY_WAIT', 'QUEUED', 'POSTING', 'APPROVED'] as const) expect(canTransition('POSTING_UNKNOWN', to)).toBe(false);
+  });
+
+  it('ข้ามขั้นไม่ได้ เช่น QUEUED → PENDING_REVIEW, NEW → PROCESSING', () => {
+    expect(canTransition('QUEUED', 'PENDING_REVIEW')).toBe(false);
+    expect(canTransition('NEW', 'PROCESSING')).toBe(false);
+    expect(canTransition('PENDING_APPROVAL', 'POSTING')).toBe(false);
+  });
+});
+
+describe('documentScope: Sales เห็นเฉพาะของตัวเอง', () => {
+  it('SALES ได้ userId ของตัวเอง role อื่นเห็นทั้งหมด (null)', () => {
+    expect(documentScope({ role: 'SALES', userId: '42' })).toBe('42');
+    for (const role of ['REVIEWER', 'APPROVER', 'ADMIN'] as const) expect(documentScope({ role, userId: '7' })).toBeNull();
+  });
+});

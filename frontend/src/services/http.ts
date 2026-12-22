@@ -45,11 +45,23 @@ http.interceptors.request.use((config) => {
   return config;
 });
 
+/** request แบบ responseType: 'blob' (ไฟล์ต้นฉบับ) ได้ error body เป็น Blob ต้องอ่านเป็น JSON เอง */
+const readBody = async (data: unknown): Promise<ErrorBody> => {
+  if (typeof Blob !== 'undefined' && data instanceof Blob) {
+    try {
+      return JSON.parse(await data.text()) as ErrorBody;
+    } catch {
+      return {};
+    }
+  }
+  return (data ?? {}) as ErrorBody;
+};
+
 http.interceptors.response.use(
   (res) => res,
-  (e: unknown) => {
+  async (e: unknown) => {
     if (!axios.isAxiosError(e)) return Promise.reject(e);
-    const body = (e.response?.data ?? {}) as ErrorBody;
+    const body = await readBody(e.response?.data);
     const status = e.response?.status ?? 0;
     if (status === 401 && !NO_LOGOUT_ON_401.some((p) => e.config?.url?.endsWith(p))) {
       clearSession();

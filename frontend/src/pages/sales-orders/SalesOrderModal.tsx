@@ -2,7 +2,7 @@ import { Alert, Descriptions, Flex, Modal, Tabs, Tag, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import type { AuditAction, SalesOrder } from '@/types';
 import { AuditTimeline } from '@/components/AuditTimeline';
-import { DocumentViewer } from '@/components/DocumentViewer';
+import { DocumentFileViewer } from '@/components/DocumentFileViewer';
 import { ErrorState } from '@/components/ErrorState';
 import { JobLogs } from '@/components/JobLogs';
 import { LoadingState } from '@/components/LoadingState';
@@ -54,8 +54,8 @@ const Content = ({ so, tab, onTabChange }: { so: SalesOrder; tab: SoTab; onTabCh
           label: 'Original Document',
           children: (
             <div style={{ height: '65vh' }}>
-              {documentService.fileUrl(doc) ? (
-                <DocumentViewer url={documentService.fileUrl(doc)} fileName={doc.fileName} fileType={doc.fileType} />
+              {documentService.hasFile(doc) ? (
+                <DocumentFileViewer doc={doc} />
               ) : (
                 <Alert type="info" showIcon title="ไม่มีไฟล์สำหรับแสดง" description="ไฟล์ที่อัปโหลดเองเปิดดูได้เฉพาะก่อนรีเฟรชหน้าเว็บ" />
               )}

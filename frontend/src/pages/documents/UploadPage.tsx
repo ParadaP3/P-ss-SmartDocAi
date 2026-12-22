@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { App, Button, Card, Col, Flex, Row, Typography } from 'antd';
 import { FileStack } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { PoDocument } from '@/types';
 import { EmptyState } from '@/components/EmptyState';
-import { FileUploader } from '@/components/FileUploader';
+import { FileUploader, type DuplicateCheckResult } from '@/components/FileUploader';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
 import { PATHS } from '@/constants/routes';
@@ -17,14 +17,18 @@ import { formatFileSize } from '@/utils/format';
 const UploadPage = () => {
   const navigate = useNavigate();
   const { message } = App.useApp();
+  const queryClient = useQueryClient();
   const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: settingsService.get });
   const accept = (settings?.document.allowedFileTypes ?? ['PDF', 'JPG', 'JPEG', 'PNG']).map((t) => t.toLowerCase());
   const maxMb = settings?.document.maxFileSizeMb ?? 20;
   const [uploaded, setUploaded] = useState<PoDocument[]>([]);
 
-  const checkDuplicate = async (sha: string) => {
+  /** ซ้ำกับเอกสารที่ยังมีผล = ห้ามอัปโหลด, ซ้ำเฉพาะกับเอกสารที่ถูก Reject = เตือนแล้วอัปโหลดต่อได้ (Backend ตรวจซ้ำอีกครั้ง) */
+  const checkDuplicate = async (sha: string): Promise<DuplicateCheckResult> => {
     const doc = await documentService.findBySha256(sha);
-    return doc ? `ไฟล์นี้มีอยู่ในระบบแล้ว (${doc.id} · ${doc.status})` : undefined;
+    if (!doc) return undefined;
+    if (doc.status === 'REJECTED') return { warning: `ไฟล์นี้เคยอัปโหลดเป็น ${doc.id} ซึ่งถูก Reject แล้ว อัปโหลดซ้ำได้` };
+    return `ไฟล์นี้มีอยู่ในระบบแล้ว (${doc.id} · ${doc.status})`;
   };
 
   const upload = (file: File, sha256: string) =>
@@ -52,6 +56,8 @@ const UploadPage = () => {
               onUpload={upload}
               onUploaded={(doc) => {
                 setUploaded((prev) => [doc, ...prev]);
+                // Mock รีเฟรชผ่าน mockStore.subscribe อยู่แล้ว Backend จริงต้องสั่งโหลดรายการเอกสารใหม่
+                void queryClient.invalidateQueries({ queryKey: ['documents'] });
                 message.success(`อัปโหลด ${doc.fileName} สำเร็จ (${doc.id})`);
               }}
             />

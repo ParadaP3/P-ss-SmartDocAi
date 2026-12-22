@@ -20,5 +20,9 @@ export function workspaceController(settings: SettingsService, dashboard: Dashbo
   const readAllNotifications: RequestHandler = (_req, res) => {
     ok(res, null);
   };
-  return { getSettings, getDashboard, listNotifications, readAllNotifications };
+  /** GET /customers แบบย่อ: คืน [] จนกว่าจะมี SAP cache ใน BE-7 */
+  const listCustomers: RequestHandler = (_req, res) => {
+    ok(res, []);
+  };
+  return { getSettings, getDashboard, listNotifications, readAllNotifications, listCustomers };
 }

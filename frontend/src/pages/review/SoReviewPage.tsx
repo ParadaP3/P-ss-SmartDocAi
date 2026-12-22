@@ -6,7 +6,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import type { PriceMode, SalesOrder, SOHeader, SOLine, ValidationResult } from '@/types';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DocumentSummary } from '@/components/DocumentSummary';
-import { DocumentViewer } from '@/components/DocumentViewer';
+import { DocumentFileViewer } from '@/components/DocumentFileViewer';
 import { EditableItemTable } from '@/components/EditableItemTable';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
@@ -18,7 +18,6 @@ import { PATHS } from '@/constants/routes';
 import { EDITABLE_STATUSES } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
 import { useApprovalConfig } from '@/hooks/useApprovalConfig';
-import { documentService } from '@/services/document.service';
 import { reviewService, type ReviewData } from '@/services/review.service';
 import { mockStore } from '@/mocks/store';
 import { calcTotals, recalcLines } from '@/utils/so-calc';
@@ -158,7 +157,7 @@ const ReviewWorkspace = ({ data }: { data: ReviewData }) => {
   const busy = saveMut.isPending || validateMut.isPending || submitMut.isPending || rejectMut.isPending;
 
   /* ------------------------------ Left panel ------------------------------ */
-  const viewer = <DocumentViewer url={documentService.fileUrl(doc)} fileName={doc.fileName} fileType={doc.fileType} />;
+  const viewer = <DocumentFileViewer doc={doc} />;
 
   /* ------------------------------ Right panel ----------------------------- */
   const errorCats = VALIDATION_CATEGORIES.filter((c) => categoryLevel(results, c.key) === 'ERROR').length;

@@ -72,6 +72,50 @@ export function buildOpenApiDocument() {
   registry.registerPath({ method: 'get', path: '/api/notifications', tags: ['Workspace'], summary: 'การแจ้งเตือน (ว่างจนถึง BE-10)', ...secured, responses: { 200: ok('AppNotification[]'), 401: errors[401] } });
   registry.registerPath({ method: 'post', path: '/api/notifications/read-all', tags: ['Workspace'], summary: 'อ่านทั้งหมด', ...secured, responses: { 200: ok('data = null'), 401: errors[401] } });
 
+  // ---------- BE-4 Documents (Sales เห็นเฉพาะเอกสารที่ตัวเองอัปโหลด ทุก endpoint) ----------
+  const docParam = z.object({ id: z.string().meta({ example: 'DOC-2026-0001' }) });
+  const notFound = { description: 'ไม่พบเอกสาร หรือไม่มีสิทธิ์เห็น (ไม่บอกว่ามีอยู่)', ...json(apiError) };
+  const listQuery = z.object({
+    'status[]': z.array(z.string()).optional().meta({ description: 'สถานะ ส่งได้หลายค่า' }),
+    customerId: z.string().optional(),
+    from: z.string().optional().meta({ description: 'YYYY-MM-DD ตามเวลา Asia/Bangkok' }),
+    to: z.string().optional().meta({ description: 'YYYY-MM-DD ตามเวลา Asia/Bangkok (รวมทั้งวัน)' }),
+    search: z.string().optional(),
+    page: z.number().int().optional().meta({ description: 'ค่าเริ่มต้น 1' }),
+    pageSize: z.number().int().optional().meta({ description: 'ค่าเริ่มต้น 1000 สูงสุด 5000' }),
+    sortField: z.string().optional().meta({ description: 'id, fileName, customerPo, customerName, fileSize, uploadedBy, uploadedAt, processingTimeSec, status' }),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
+  });
+  registry.registerPath({ method: 'get', path: '/api/documents', tags: ['Documents'], summary: 'รายการเอกสาร (ทุก role)', ...secured, request: { query: listQuery }, responses: { 200: ok('Paginated<PoDocument>'), 400: errors[400], 401: errors[401] } });
+  registry.registerPath({
+    method: 'get', path: '/api/documents/by-hash', tags: ['Documents'], summary: 'หาไฟล์ซ้ำ (Sales, Reviewer, Admin) เอกสารที่ยังมีผลก่อน ถ้าไม่มีคืน REJECTED ล่าสุด', ...secured,
+    request: { query: z.object({ sha256: z.string().meta({ description: 'hex 64 ตัว' }) }) },
+    responses: { 200: ok('PoDocument | { id, status } (เอกสารของผู้อื่นที่ไม่มีสิทธิ์เห็น) | null'), 400: errors[400], 403: errors[403] },
+  });
+  registry.registerPath({
+    method: 'post', path: '/api/documents', tags: ['Documents'], summary: 'อัปโหลดไฟล์ PDF/JPG/PNG ไม่เกิน 20 MB เก็บใน SQL Server สถานะ QUEUED', ...secured,
+    request: { body: { content: { 'multipart/form-data': { schema: z.object({ file: z.string().meta({ format: 'binary' }), sha256: z.string().optional().meta({ description: 'ไม่ใช้ Server คำนวณเอง' }) }) } } } },
+    responses: {
+      201: ok('PoDocument (message = คำเตือนเมื่อซ้ำกับเอกสารที่ถูก Reject)'),
+      400: { description: 'ไม่มีไฟล์ ไฟล์ว่าง หรือ multipart ผิด', ...json(apiError) },
+      403: errors[403],
+      409: { description: 'ไฟล์ซ้ำกับเอกสารที่ยังมีผล', ...json(apiError) },
+      413: { description: 'ไฟล์ใหญ่เกิน', ...json(apiError) },
+      415: { description: 'ชนิดไฟล์ไม่อนุญาต หรือ signature ไม่ตรงกับนามสกุล', ...json(apiError) },
+    },
+  });
+  registry.registerPath({ method: 'get', path: '/api/documents/{id}', tags: ['Documents'], summary: 'ข้อมูลเอกสาร', ...secured, request: { params: docParam }, responses: { 200: ok('PoDocument'), 404: notFound } });
+  registry.registerPath({
+    method: 'get', path: '/api/documents/{id}/file', tags: ['Documents'], summary: 'ไฟล์ต้นฉบับ (บันทึก Audit DOWNLOAD)', ...secured,
+    request: { params: docParam, query: z.object({ download: z.enum(['1', '0']).optional().meta({ description: '1 = attachment' }) }) },
+    responses: { 200: { description: 'ไฟล์ (application/pdf, image/jpeg, image/png)' }, 404: notFound },
+  });
+  registry.registerPath({
+    method: 'post', path: '/api/documents/{id}/retry', tags: ['Documents'], summary: 'Retry เอกสารสถานะ ERROR, RETRY_WAIT, NEED_MAPPING', ...secured,
+    request: { params: docParam }, responses: { 200: ok('PoDocument'), 403: errors[403], 404: notFound, 409: { description: 'สถานะไม่อนุญาต, POSTING_UNKNOWN หรือ retry ครบแล้ว', ...json(apiError) } },
+  });
+  registry.registerPath({ method: 'get', path: '/api/customers', tags: ['Master Data'], summary: 'รายชื่อลูกค้า (คืน [] จนถึง BE-7)', ...secured, responses: { 200: ok('Customer[]'), 401: errors[401] } });
+
   return new OpenApiGeneratorV31(registry.definitions).generateDocument({
     openapi: '3.1.0',
     info: {

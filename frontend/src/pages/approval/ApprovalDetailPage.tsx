@@ -5,7 +5,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ApprovalDialog, type ApprovalAction } from '@/components/ApprovalDialog';
 import { AuditTimeline } from '@/components/AuditTimeline';
-import { DocumentViewer } from '@/components/DocumentViewer';
+import { DocumentFileViewer } from '@/components/DocumentFileViewer';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { LoadingState } from '@/components/LoadingState';
@@ -15,7 +15,6 @@ import { ValidationPanel } from '@/components/ValidationPanel';
 import { PATHS } from '@/constants/routes';
 import { approvalService } from '@/services/approval.service';
 import { auditService } from '@/services/audit.service';
-import { documentService } from '@/services/document.service';
 import { reviewService } from '@/services/review.service';
 import { formatDateTime } from '@/utils/format';
 import { categoryLevel, hasValidationError, validateSalesOrder, VALIDATION_CATEGORIES } from '@/utils/so-validation';
@@ -63,7 +62,7 @@ const ApprovalDetailPage = () => {
   const errors = countOf('ERROR');
   const warnings = countOf('WARNING');
 
-  const viewer = <DocumentViewer url={documentService.fileUrl(doc)} fileName={doc.fileName} fileType={doc.fileType} />;
+  const viewer = <DocumentFileViewer doc={doc} />;
 
   const panel = !so ? (
     <Card style={{ margin: 12 }}>

@@ -6,6 +6,8 @@ import type { Role } from './roles.js';
  *
  * กฎที่ห้ามเปลี่ยนโดยไม่ได้รับอนุมัติ:
  * - so.approve มีเฉพาะ APPROVER (Admin ไม่มีสิทธิ์อนุมัติ, Q-2)
+ * - documents.viewAll ไม่มี SALES: Sales เห็นและเปิดได้เฉพาะเอกสารที่ตัวเองอัปโหลด (Q-3)
+ *   ทุก query เอกสารต้องกรองผ่าน documentScope() ใน document.service.ts
  */
 const ALL: readonly Role[] = ['SALES', 'REVIEWER', 'APPROVER', 'ADMIN'];
 
@@ -16,7 +18,11 @@ export const PERMISSIONS = {
   'settings.manage': ['ADMIN'],
   'users.manage': ['ADMIN'],
   'documents.view': ALL,
+  /** เห็นเอกสารของทุกคน (ไม่มี = เห็นเฉพาะที่ตัวเองอัปโหลด) */
+  'documents.viewAll': ['REVIEWER', 'APPROVER', 'ADMIN'],
   'documents.upload': ['SALES', 'REVIEWER', 'ADMIN'],
+  /** หน้า Documents ใช้รายชื่อลูกค้าเป็นตัวกรอง จึงเปิดทุก role (API_CONTRACT.md ข้อ 2 Master Data) */
+  'customers.view': ALL,
   'so.review': ['REVIEWER', 'ADMIN'],
   'so.approve': ['APPROVER'],
   'mapping.manage': ['REVIEWER', 'ADMIN'],

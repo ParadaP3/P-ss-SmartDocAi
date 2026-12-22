@@ -7,6 +7,7 @@ import { http, unwrap } from './http';
 import { addAudit, currentUsername, delay, notFound, paginate } from './mock-utils';
 
 const RETRYABLE = ['ERROR', 'RETRY_WAIT', 'NEED_MAPPING'];
+const UPLOAD_TIMEOUT_MS = 120_000;
 
 /** Object URL ของไฟล์ที่อัปโหลดในเซสชันนี้ (เก็บในหน่วยความจำเท่านั้น ไม่ลง LocalStorage) */
 const localFileUrls = new Map<string, string>();
@@ -36,9 +37,14 @@ export const documentService = {
     return doc;
   },
 
-  async findBySha256(sha256: string): Promise<PoDocument | undefined> {
-    if (!USE_MOCK) return unwrap(http.get('/documents/by-hash', { params: { sha256 } }));
-    return mockStore.get().documents.find((d) => d.sha256 === sha256);
+  /**
+   * หาเอกสารที่ไฟล์ซ้ำ: เอกสารที่ยังมีผลก่อน ถ้าไม่มีจึงคืนเอกสาร REJECTED (อัปโหลดซ้ำได้แต่ต้องเตือน)
+   * Backend: ถ้าเป็นเอกสารของคนอื่นที่ Sales ไม่มีสิทธิ์เห็น จะได้เฉพาะ id และ status
+   */
+  async findBySha256(sha256: string): Promise<Pick<PoDocument, 'id' | 'status'> | undefined> {
+    if (!USE_MOCK) return (await unwrap<PoDocument | null>(http.get('/documents/by-hash', { params: { sha256 } }))) ?? undefined;
+    const same = mockStore.get().documents.filter((d) => d.sha256 === sha256);
+    return same.find((d) => d.status !== 'REJECTED') ?? same[0];
   },
 
   /** Mock Upload: สร้างรายการเอกสารสถานะ QUEUED (ไม่เก็บไฟล์จริงใน LocalStorage) */
@@ -46,9 +52,10 @@ export const documentService = {
     if (!USE_MOCK) {
       if (!file) return unwrap(http.post('/documents', req));
       const form = new FormData();
-      form.append('file', file);
       form.append('sha256', req.sha256);
-      return unwrap(http.post('/documents', form));
+      form.append('file', file);
+      // ไฟล์ 20 MB บนเครือข่ายช้าใช้เวลาเกิน 30 วินาทีได้ (API_CONTRACT.md ข้อ 5 #16)
+      return unwrap(http.post('/documents', form, { timeout: UPLOAD_TIMEOUT_MS }));
     }
     await delay(400);
     const db = mockStore.get();
@@ -72,8 +79,22 @@ export const documentService = {
     return doc;
   },
 
-  /** URL สำหรับแสดงไฟล์: ไฟล์ที่อัปโหลดในเซสชันนี้ หรือไฟล์ตัวอย่างของ Mock */
+  /** Mock: URL ของไฟล์ที่อัปโหลดในเซสชันนี้ หรือไฟล์ตัวอย่าง (Backend จริงใช้ loadFileUrl) */
   fileUrl: (doc: PoDocument): string | undefined => localFileUrls.get(doc.id) ?? doc.sampleFileUrl,
+
+  /** มีไฟล์ให้เปิดไหม: Backend จริงเก็บไฟล์ทุกเอกสารใน SQL Server, Mock มีเฉพาะไฟล์ตัวอย่างหรือที่อัปโหลดในเซสชันนี้ */
+  hasFile: (doc: PoDocument): boolean => !USE_MOCK || !!documentService.fileUrl(doc),
+
+  /**
+   * URL สำหรับแสดงไฟล์ต้นฉบับ
+   * Backend จริง: โหลดผ่าน axios เป็น Blob เพราะต้องแนบ Bearer token แล้วสร้าง Object URL
+   * (ผู้เรียกต้อง URL.revokeObjectURL เมื่อ revoke = true) Backend ตรวจสิทธิ์ดูเอกสารก่อนส่งไฟล์
+   */
+  async loadFileUrl(doc: PoDocument): Promise<{ url?: string; revoke: boolean }> {
+    if (USE_MOCK) return { url: documentService.fileUrl(doc), revoke: false };
+    const res = await http.get<Blob>(`/documents/${encodeURIComponent(doc.id)}/file`, { responseType: 'blob', timeout: UPLOAD_TIMEOUT_MS });
+    return { url: URL.createObjectURL(res.data), revoke: true };
+  },
 
   /** เหตุผลที่ Retry ไม่ได้ (ไม่มีค่า = Retry ได้) */
   retryBlockedReason(doc: PoDocument): string | undefined {

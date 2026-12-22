@@ -206,8 +206,33 @@ BE-7 ใช้ SAP Test DB ได้เลยเพราะผู้ใช้�
 
 | # | เรื่อง | รายละเอียด | ทำเมื่อ |
 |---|---|---|---|
-| OI-1 | Vitest ล้มทุกไฟล์พร้อมกันเป็นบางช่วง | `TypeError: Cannot read properties of undefined (reading 'config')` ที่บรรทัด `describe(...)` ก่อน test ใด ๆ จะรัน เกิดใน Vitest 5.1.2 เอง (ไฟล์ test ได้ instance ของ `vitest` คนละตัวกับที่ runner เตรียมไว้) ไม่ใช่ test ของเรา เกิดเป็นช่วง ๆ: ตอนรัน 2 process พร้อมกันช่วงหนึ่งล้มทุกรอบ แต่ช่วงอื่นรันพร้อมกันก็ผ่าน และรันเดี่ยวผ่าน 50+ รอบ ยัง reproduce ตามสั่งไม่ได้ สันนิษฐานว่าเกี่ยวกับเครื่องมีภาระสูงหรือ Vitest หลาย process ทับกัน ระหว่างนี้: อย่ารัน `npm test` ซ้อนกับ `test:watch` หรือ run อื่น ถ้าเจอให้รันใหม่ | ก่อน BE-11 หรือเมื่ออัปเกรด Vitest: ลองรุ่นใหม่ / `pool: 'threads'` แล้ววัดซ้ำ |
+| OI-1 | Vitest ล้มทุกไฟล์พร้อมกันเป็นบางช่วง | `TypeError: Cannot read properties of undefined (reading 'config')` ที่บรรทัด `describe(...)` ก่อน test ใด ๆ จะรัน เกิดใน Vitest 5.1.2 เอง (ไฟล์ test ได้ instance ของ `vitest` คนละตัวกับที่ runner เตรียมไว้) ไม่ใช่ test ของเรา เกิดเป็นช่วง ๆ: ตอนรัน 2 process พร้อมกันช่วงหนึ่งล้มทุกรอบ แต่ช่วงอื่นรันพร้อมกันก็ผ่าน และรันเดี่ยวผ่าน 50+ รอบ ยัง reproduce ตามสั่งไม่ได้ สันนิษฐานว่าเกี่ยวกับเครื่องมีภาระสูงหรือ Vitest หลาย process ทับกัน ระหว่างนี้: อย่ารัน `npm test` ซ้อนกับ `test:watch` หรือ run อื่น ถ้าเจอให้รันใหม่ **2026-12-22 (BE-4)**: ล้ม 2 รอบติดกันโดยไม่มี run อื่นซ้อน รันไฟล์เดียวผ่าน แล้ว `vitest run --no-cache` ผ่านทั้งหมด หลังจากนั้น `npm test` ปกติก็ผ่าน สันนิษฐานว่าเกี่ยวกับ cache ใน `node_modules/.vitest-cache` ที่ค้างจากก่อนเพิ่มไฟล์ test ใหม่ ถ้าเจออีกให้ลอง `npx vitest run --no-cache` ก่อน | ก่อน BE-11 หรือเมื่ออัปเกรด Vitest: ลองรุ่นใหม่ / `pool: 'threads'` แล้ววัดซ้ำ |
 | OI-2 | Rate limit login เก็บในหน่วยความจำ | รันหลาย instance หรือ restart แล้วตัวนับหาย | BE-11 ถ้า deploy หลาย instance |
+
+## 8.2 BE-4 (2026-12-22 รัน migration 0006 กับ PASS_AI_SO_DEV แล้ว)
+
+| เรื่อง | สิ่งที่ทำ |
+|---|---|
+| Migration | `0006_documents.sql`: Documents, DocumentFiles (varbinary(max)), ProcessingQueue, FK `AuditLogs.DocumentId` และ `UQ_Documents_Sha256 WHERE Status <> 'REJECTED'` รันกับ `PASS_AI_SO_DEV` แล้ว 2026-12-22 (ผู้ใช้อนุมัติ) |
+| เก็บไฟล์ | Multer `memoryStorage` → `DocumentFiles` ใน transaction เดียวกับ Documents + ProcessingQueue + Audit ไม่มีการเขียนไฟล์ลง disk |
+| ตรวจไฟล์ | `domain/uploadPolicy.ts`: นามสกุล, MIME จาก client, signature (`%PDF-` ต้นไฟล์, `FF D8 FF`, PNG 8 byte), ขนาด ≤ 20 MB และไม่เกินค่าใน Settings, ชื่อไฟล์ตัด path/อักขระควบคุม/อักขระกลับทิศทาง, SHA256 คำนวณที่ Server |
+| ไฟล์ซ้ำ | ซ้ำกับเอกสารที่ยังมีผล = 409 `DUPLICATE_FILE` + Audit `UPLOAD`/`FAILED` ซ้ำเฉพาะกับ `REJECTED` = 201 พร้อมคำเตือนใน `message` + Audit `WARNING` อัปโหลดพร้อมกันสองคนถูกกันด้วย unique index |
+| สิทธิ์ Sales | permission ใหม่ `documents.viewAll` (R, P, A) ไม่มี = เห็นเฉพาะที่ตัวเองอัปโหลด กรองใน SQL ทุก endpoint ผ่าน `documentScope()` รวม `/file` และ `/retry` ไม่มีสิทธิ์ = 404 เหมือนไม่มีเอกสาร `by-hash` และ 409 ไฟล์ซ้ำ ส่งเฉพาะเลขเอกสารกับสถานะ ถ้าเป็นของคนอื่น ไม่มีชื่อไฟล์ ผู้อัปโหลด หรือลูกค้า (ตาม API_CONTRACT) |
+| ส่งไฟล์ | `GET /documents/:id/file` อ่าน DB ทีละ 1 MB (`SUBSTRING`) แล้ว stream ออก, `Content-Disposition` แบบ RFC 6266 รองรับชื่อไทย, `Cache-Control: private, no-store`, Audit `DOWNLOAD` ทุกครั้ง (remark แยกเปิดดู/ดาวน์โหลด) |
+| Retry | `RETRY_WAIT` = ให้งานทำทันที, `NEED_MAPPING` → `QUEUED` + งาน `MASTER_DATA_MAPPING`, `ERROR` → `QUEUED` ใช้แถวงานเดิมเมื่อ `Attempts < retry.maxRetryCount`, `POSTING_UNKNOWN` = 409 เสมอ ERROR จากการส่ง SAP ทำใน BE-10 |
+| State machine | `domain/documentStatus.ts` ตาราง #1–#36 ทั้งหมด (ทำล่วงหน้าจากแผน BE-5) เปลี่ยนสถานะผ่าน `transitionDocumentStatus()` เท่านั้น |
+| อื่น ๆ | `GET /customers` คืน `[]` (ตามข้อ 5), OpenAPI เพิ่ม path ของ BE-4 |
+
+**ต่างจากแผน**
+- ไม่ใช้ package `file-type` (ข้อ 4) ตรวจ signature เองเพราะรองรับแค่ 3 ชนิด โค้ดสั้นและ test ครบ ไม่ต้องเพิ่ม dependency
+- ยังไม่แยก filegroup `FG_FILES` (DB_SCHEMA ข้อ 4) เพราะต้องเพิ่มไฟล์บน disk ของ Server ย้ายไป BE-11 (CHECKLIST OC-8)
+
+**Frontend ที่แก้**: `services/http.ts` (อ่านข้อความ error จาก Blob), `services/document.service.ts` (`loadFileUrl`, `hasFile`, by-hash เลือกเอกสารที่ยังมีผลก่อน, timeout อัปโหลด 120 วินาที), `components/DocumentFileViewer.tsx` (ใหม่), `components/DocumentViewer.tsx` (ชื่อไฟล์ดาวน์โหลดของ blob URL), `components/FileUploader.tsx` (ไฟล์ซ้ำแบบเตือนแล้วอัปโหลดได้), หน้า Upload, Documents, SO Review, Approval Detail, Sales Order Modal (เปลี่ยนไปใช้ `DocumentFileViewer`) โหมด mock ทำงานแบบเดิม ยกเว้นไฟล์ซ้ำกับเอกสาร `REJECTED` อัปโหลดได้พร้อมคำเตือนตามกฎที่ตกลงไว้
+
+**ผลตรวจ (2026-12-22 หลังรัน migration 0006)**
+- typecheck + build ผ่าน, `npm test` 131/131 ผ่าน ไม่มีข้าม รวม DB test ของ BE-4 12 ข้อ (11 เดิม + test ใหม่ "by-hash และ 409 ของเอกสารคนอื่นไม่มีชื่อไฟล์ ผู้อัปโหลด ชื่อลูกค้า รหัสลูกค้า เลข PO") กับ `PASS_AI_SO_DEV`, frontend build ผ่าน
+- ตรวจกับ API จริง (รัน Server แยกที่ port 3100) 13/13 ข้อผ่าน: Sales ขอ `/documents/:id`, `/file`, `/file?download=true` ของคนอื่น = 404, รายการของ Sales ไม่มีเอกสารคนอื่น, by-hash ของคนอื่นมีแค่ `id`/`status`, 409 ไม่มีชื่อไฟล์หรือผู้อัปโหลด, ไฟล์ 1.5 MB โหลดกลับมา SHA256 ตรงกับต้นฉบับ (ผ่านการอ่านทีละ 1 MB), ไฟล์ของ Sales เปิดแบบ inline SHA256 ตรง
+- ข้อมูลที่ตรวจทิ้งไว้ใน DEV: ผู้ใช้ `zz_live_sales`, `zz_live_reviewer` (ปิดใช้งานแล้ว รหัสผ่านสุ่มไม่ได้เก็บ) และเอกสาร DOC-2026-0001, DOC-2026-0002
 
 ## 9. งานที่ต้องทำก่อน Production (BE-11)
 

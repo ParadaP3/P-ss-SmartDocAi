@@ -2,7 +2,7 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { App, Button, Modal, Popconfirm, Space, Tooltip, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { Download, Eye, FileSearch, RotateCw, Upload } from 'lucide-react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { DocumentStatus, PoDocument } from '@/types';
 import { DataTable } from '@/components/DataTable';
@@ -19,7 +19,7 @@ import { REVIEW_QUEUE_STATUSES } from '@/services/review.service';
 import { exportCsv } from '@/utils/csv';
 import { formatDateTime, formatDuration, formatFileSize } from '@/utils/format';
 
-const DocumentViewer = lazy(() => import('@/components/DocumentViewer'));
+const DocumentFileViewer = lazy(() => import('@/components/DocumentFileViewer'));
 
 const FILTER_KEYS = ['search', 'status', 'customer', 'from', 'to'] as const;
 
@@ -51,6 +51,7 @@ const useUrlFilters = (): [SearchFilterValues, (v: SearchFilterValues) => void] 
 const DocumentsPage = () => {
   const navigate = useNavigate();
   const { message } = App.useApp();
+  const queryClient = useQueryClient();
   const { user } = useAuth();
   const [filters, setFilters] = useUrlFilters();
   const [viewing, setViewing] = useState<PoDocument | null>(null);
@@ -80,7 +81,11 @@ const DocumentsPage = () => {
 
   const retry = useMutation({
     mutationFn: (id: string) => documentService.retry(id),
-    onSuccess: (d) => message.success(`ส่ง ${d.id} กลับเข้าคิวประมวลผลแล้ว`),
+    onSuccess: (d) => {
+      message.success(`ส่ง ${d.id} กลับเข้าคิวประมวลผลแล้ว`);
+      // Mock รีเฟรชผ่าน mockStore.subscribe อยู่แล้ว Backend จริงต้องสั่งโหลดรายการใหม่เอง
+      void queryClient.invalidateQueries({ queryKey: ['documents'] });
+    },
     onError: (e) => message.error(e instanceof Error ? e.message : 'Retry ไม่สำเร็จ'),
   });
 
@@ -296,9 +301,9 @@ const DocumentsPage = () => {
       >
         {viewing && (
           <Suspense fallback={<LoadingState height={400} />}>
-            {documentService.fileUrl(viewing) ? (
+            {documentService.hasFile(viewing) ? (
               <div style={{ height: '70vh' }}>
-                <DocumentViewer url={documentService.fileUrl(viewing)} fileName={viewing.fileName} fileType={viewing.fileType} />
+                <DocumentFileViewer doc={viewing} />
               </div>
             ) : (
               <Typography.Text type="secondary">ไม่มีไฟล์สำหรับแสดง (ไฟล์อัปโหลดจะแสดงได้ภายในเซสชันที่อัปโหลดเท่านั้น)</Typography.Text>

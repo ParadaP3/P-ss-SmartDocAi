@@ -1,6 +1,6 @@
 # Database Schema
 
-> สถานะ: อนุมัติแล้ว 2026-12-21 · BE-2 (2026-12-22) สร้างตารางของ BE-2 ใน `PASS_AI_SO_DEV` แล้ว (migration 0001–0004)
+> สถานะ: อนุมัติแล้ว 2026-12-21 · BE-2 (2026-12-22) สร้างตารางของ BE-2 ใน `PASS_AI_SO_DEV` แล้ว (migration 0001–0004) · BE-4 เขียน migration 0006 (Documents, DocumentFiles, ProcessingQueue) แล้ว ยังไม่ได้รัน
 > เป้าหมาย: SQL Server 2019 Standard, Database แยกจาก SAP ชื่อ `PASS_AI_SO_DEV` สำหรับ Dev
 > รหัส `Q-..` ดู [ARCHITECTURE.md](ARCHITECTURE.md) ข้อ 7
 

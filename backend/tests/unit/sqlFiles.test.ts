@@ -23,11 +23,14 @@ describe('migration files', () => {
 
   it('migration เรียงลำดับและสร้างตารางครบ', () => {
     const files = loadMigrations(path.join(root, 'database', 'migrations'));
-    expect(files.map((f) => f.version)).toEqual(['0001', '0002', '0003', '0004', '0005']);
+    expect(files.map((f) => f.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006']);
     const all = files.flatMap((f) => f.batches).join('\n');
-    for (const table of ['NumberCounters', 'Users', 'Roles', 'UserRoles', 'SystemSettings', 'AuditLogs', 'UserSessions']) {
+    for (const table of ['NumberCounters', 'Users', 'Roles', 'UserRoles', 'SystemSettings', 'AuditLogs', 'UserSessions', 'Documents', 'DocumentFiles', 'ProcessingQueue']) {
       expect(all).toContain(`CREATE TABLE dbo.${table}`);
     }
+    // ไฟล์ซ้ำห้ามซ้ำกับเอกสารที่ยังมีผล แต่ซ้ำกับเอกสาร REJECTED ได้ (0006)
+    expect(all).toMatch(/CREATE UNIQUE INDEX UQ_Documents_Sha256 ON dbo\.Documents \(Sha256\) WHERE \[Status\] <> 'REJECTED'/);
+    expect(all).toContain('Content     varbinary(max)');
     // CREATE TRIGGER ต้องเป็น batch แรกของตัวเอง
     expect(files.flatMap((f) => f.batches).some((b) => b.startsWith('-- Audit Log') && b.includes('CREATE TRIGGER'))).toBe(true);
   });
@@ -45,7 +48,7 @@ describe('migration files', () => {
     if (!first || !second) throw new Error('ต้องมี migration');
     const ok = planMigrations(files, [{ version: '0001', checksum: first.checksum }]);
     expect(ok.problems).toEqual([]);
-    expect(ok.pending.map((f) => f.version)).toEqual(['0002', '0003', '0004', '0005']);
+    expect(ok.pending.map((f) => f.version)).toEqual(['0002', '0003', '0004', '0005', '0006']);
 
     const changed = planMigrations(files, [{ version: '0001', checksum: Buffer.alloc(32) }]);
     expect(changed.problems[0]).toContain('checksum ไม่ตรง');

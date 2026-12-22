@@ -43,9 +43,16 @@ export class TxDb implements Db {
   }
 }
 
-export async function connectTestPool(config: sql.config): Promise<sql.ConnectionPool> {
+/** requires = ตารางที่ test ต้องใช้ และ migration ที่สร้างตารางนั้น (ยังไม่ได้ migrate = ข้าม test พร้อมเหตุผล) */
+export async function connectTestPool(
+  config: sql.config,
+  requires: { table: string; migration: string } = { table: 'UserSessions', migration: '0005' },
+): Promise<sql.ConnectionPool> {
   const pool = await new sql.ConnectionPool(config).connect();
-  const r = await pool.request().query<{ db: string; ready: number | null }>(`SELECT DB_NAME() AS db, OBJECT_ID(N'dbo.UserSessions', N'U') AS ready`);
+  const r = await pool
+    .request()
+    .input('table', sql.NVarChar(200), `dbo.${requires.table}`)
+    .query<{ db: string; ready: number | null }>(`SELECT DB_NAME() AS db, OBJECT_ID(@table, N'U') AS ready`);
   const row = r.recordset[0];
   if (!row || row.db.toLowerCase() !== String(config.database).toLowerCase()) {
     await pool.close();
@@ -53,7 +60,7 @@ export async function connectTestPool(config: sql.config): Promise<sql.Connectio
   }
   if (row.ready == null) {
     await pool.close();
-    throw new Error('ยังไม่ได้รัน migration 0005 (UserSessions) ให้รัน npm run migrate ก่อน');
+    throw new Error(`ยังไม่ได้รัน migration ${requires.migration} (${requires.table}) ให้รัน npm run migrate ก่อน`);
   }
   return pool;
 }

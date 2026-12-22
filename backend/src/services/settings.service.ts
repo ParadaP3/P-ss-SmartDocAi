@@ -1,6 +1,7 @@
 import type { Db } from '../config/db.js';
 import { hasPermission } from '../domain/permissions.js';
 import type { Role } from '../domain/roles.js';
+import { MAX_UPLOAD_BYTES, SUPPORTED_FILE_TYPES, type UploadPolicy } from '../domain/uploadPolicy.js';
 import { listSettings } from '../repositories/settings.repository.js';
 
 /** AppSettings ใน frontend/src/types/settings.ts */
@@ -48,6 +49,42 @@ const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every
 
 export class SettingsService {
   constructor(private readonly db: Db) {}
+
+  /**
+   * กติกาอัปโหลดจาก Settings (document.*) ใช้ตรวจฝั่ง Server ทุกครั้ง
+   * ค่าใน Settings เข้มกว่าเพดานของระบบได้ แต่หลวมกว่าไม่ได้ (20 MB และ PDF/JPG/JPEG/PNG)
+   */
+  async uploadPolicy(): Promise<UploadPolicy> {
+    const rows = await this.db.run(listSettings);
+    const values: Values = new Map();
+    for (const r of rows) {
+      if (!r.SettingKey.startsWith('document.')) continue;
+      try {
+        values.set(r.SettingKey, JSON.parse(r.SettingValue));
+      } catch {
+        // ใช้ค่าเริ่มต้น
+      }
+    }
+    const mb = pick(values, 'document.maxFileSizeMb', isNumber);
+    const types = pick(values, 'document.allowedFileTypes', isStringArray).map((t) => t.toUpperCase());
+    const allowedTypes = SUPPORTED_FILE_TYPES.filter((t) => types.includes(t));
+    return {
+      maxBytes: mb > 0 ? Math.min(Math.floor(mb * 1024 * 1024), MAX_UPLOAD_BYTES) : MAX_UPLOAD_BYTES,
+      allowedTypes: allowedTypes.length > 0 ? allowedTypes : SUPPORTED_FILE_TYPES,
+    };
+  }
+
+  /** จำนวน retry สูงสุดของงานประมวลผล (retry.maxRetryCount) */
+  async maxRetryCount(): Promise<number> {
+    const row = (await this.db.run(listSettings)).find((r) => r.SettingKey === 'retry.maxRetryCount');
+    let v: unknown;
+    try {
+      v = row ? JSON.parse(row.SettingValue) : undefined;
+    } catch {
+      v = undefined;
+    }
+    return isNumber(v) && v >= 0 ? Math.floor(v) : DEFAULTS['retry.maxRetryCount'];
+  }
 
   /**
    * GET /settings (ทุก role เพราะ Header ใช้ค่า Approval)

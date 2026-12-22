@@ -18,6 +18,14 @@ const PROTECTED: [string, string][] = [
   ['put', '/api/users/USR-01'],
   ['put', '/api/users/USR-01/status'],
   ['post', '/api/users/USR-01/reset-password'],
+  // BE-4
+  ['get', '/api/customers'],
+  ['get', '/api/documents'],
+  ['get', '/api/documents/by-hash'],
+  ['post', '/api/documents'],
+  ['get', '/api/documents/DOC-2026-0001'],
+  ['get', '/api/documents/DOC-2026-0001/file'],
+  ['post', '/api/documents/DOC-2026-0001/retry'],
 ];
 
 describe('ไม่มี session (ไม่แตะ Database)', () => {
@@ -54,7 +62,7 @@ describe('ทุก route ที่ต้อง login ประกาศ permiss
   it('protectedRoutes: ทุก route มี authorize()', () => {
     const fake = {} as AuthService;
     type Layer = { route?: { path: string; stack: { handle: { requiredPermissions?: string[] } }[] } };
-    const router = protectedRoutes({ auth: fake, users: {} as never, settings: {} as never, dashboard: {} as never }) as unknown as {
+    const router = protectedRoutes({ auth: fake, users: {} as never, settings: {} as never, dashboard: {} as never, documents: {} as never }) as unknown as {
       stack: Layer[];
     };
     const routes = router.stack.filter((l) => l.route);

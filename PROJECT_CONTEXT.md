@@ -286,9 +286,11 @@ C:\Web\pass-mcp-server\
 - **BE-2 เสร็จ** (2026-12-22) Node.js 24.24.0, migration 0001–0004 และ seed ใน `PASS_AI_SO_DEV`, `GET /api/health` ผ่านกับ DB จริง ผลตรวจใน `backend/docs/ARCHITECTURE.md` ข้อ 8
 - **BE-3 เสร็จ** (2026-12-22) login/logout/session ใน DB, RBAC, User Management API, migration 0005, ผู้ใช้ dev 4 role ตรวจกับ API จริงผ่าน ผลใน `backend/docs/ARCHITECTURE.md` ข้อ 8.1
 
-**ถัดไป:** BE-4 (Upload + เก็บไฟล์ใน SQL + Documents API + เชื่อม UI)
+- **BE-4 เสร็จ** (2026-12-22) Upload + เก็บไฟล์ใน SQL + Documents API + เชื่อม UI, migration 0006, test 131/131 และตรวจกับ API จริงผ่าน ผลใน `backend/docs/ARCHITECTURE.md` ข้อ 8.2 รอผู้ใช้ลองอัปโหลดบนหน้าเว็บ
 
-**ยังไม่เริ่ม:** Roadmap 07–20 = BE-4 ถึง BE-11 ใน `BACKEND_PHASES.md`
+**ถัดไป:** BE-5 (Processing Queue + Worker + PDF Extraction + Mock AI)
+
+**ยังไม่เริ่ม:** Roadmap 08–20 = BE-5 ถึง BE-11 ใน `BACKEND_PHASES.md`
 
 **สถานะรายงานและผลตรวจล่าสุด:** ดู `CHECKLIST.md` (อัปเดตทุกครั้งที่จบงานหรือพบ error)
 
