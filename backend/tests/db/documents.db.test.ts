@@ -5,7 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Role } from '../../src/domain/roles.js';
 import { nextUserNo } from '../../src/repositories/counter.repository.js';
 import { insertUser } from '../../src/repositories/user.repository.js';
-import { DocumentService, uploadSteps } from '../../src/services/document.service.js';
+import { listPickableJobs } from '../../src/repositories/document.repository.js';
+import { cancelSteps, DocumentService, uploadSteps } from '../../src/services/document.service.js';
 import { SettingsService } from '../../src/services/settings.service.js';
 import type { AuthContext } from '../../src/types/express.js';
 import { hashPassword } from '../../src/utils/crypto.js';
@@ -14,7 +15,7 @@ import { buildTestApp } from '../helpers.js';
 import { connectTestPool, loadDbTestConfig, withRollback, type TxDb } from './txDb.js';
 
 /**
- * BE-4 กับ SQL Server จริงตาม backend/.env (เฉพาะ Database PASS_AI_SO*) ต้องรัน migration 0006 ก่อน
+ * BE-4 และ BE-4.1 (ยกเลิกเอกสาร) กับ SQL Server จริงตาม backend/.env (เฉพาะ Database PASS_AI_SO*) ต้องรัน migration 0007 ก่อน
  * ทุก test อยู่ใน transaction แล้ว rollback ผู้ใช้ทดสอบขึ้นต้นด้วย zz_test_doc_
  */
 const config = loadDbTestConfig();
@@ -22,7 +23,7 @@ let pool: sql.ConnectionPool | undefined;
 let skipReason = config ? '' : 'ไม่มี backend/.env';
 if (config) {
   try {
-    pool = await connectTestPool(config, { table: 'ProcessingQueue', migration: '0006' });
+    pool = await connectTestPool(config, { table: 'ProcessingQueue', migration: '0007' });
   } catch (err) {
     skipReason = (err as Error).message;
   }
@@ -379,6 +380,240 @@ FROM dbo.ProcessingQueue q JOIN dbo.Documents d ON d.DocumentId = q.DocumentId W
       const res = await request(app).get('/api/customers').set(as('sales'));
       expect(res.status).toBe(200);
       expect(res.body.data).toEqual([]);
+    });
+  });
+
+  /* ------------------------------- BE-4.1 ยกเลิกเอกสาร ------------------------------- */
+
+  const cancelState = (db: TxDb, documentNo: string) =>
+    db.tx.request().input('no', sql.VarChar(20), documentNo).query<{
+      Status: string; CancelReason: string | null; CancelledBy: string | null; HasCancelledAt: number; FileBytes: number | null; Jobs: string | null;
+    }>(`
+SELECT d.[Status], d.CancelReason, d.CancelledBy, CASE WHEN d.CancelledAt IS NULL THEN 0 ELSE 1 END AS HasCancelledAt,
+       (SELECT CAST(DATALENGTH(f.Content) AS int) FROM dbo.DocumentFiles f WHERE f.DocumentId = d.DocumentId) AS FileBytes,
+       (SELECT STRING_AGG(q.[Status], ',') WITHIN GROUP (ORDER BY q.JobId) FROM dbo.ProcessingQueue q WHERE q.DocumentId = d.DocumentId) AS Jobs
+FROM dbo.Documents d WHERE d.DocumentNo = @no`).then((r) => r.recordset[0]!);
+
+  const cancelAudits = (db: TxDb, documentNo: string) =>
+    db.tx.request().input('no', sql.VarChar(20), documentNo).query<{
+      Username: string; OldValue: string; NewValue: string; Result: string; Remark: string; LoggedAt: Date;
+    }>(`SELECT a.Username, a.OldValue, a.NewValue, a.Result, a.Remark, a.LoggedAt
+FROM dbo.AuditLogs a JOIN dbo.Documents d ON d.DocumentId = a.DocumentId WHERE d.DocumentNo = @no AND a.[Action] = 'CANCEL'`).then((r) => r.recordset);
+
+  it('ยกเลิก: Sales ยกเลิกเอกสาร QUEUED ของตัวเอง ไม่ลบแถวหรือไฟล์ งานในคิว CANCELLED และ Audit บอกว่าใคร เมื่อไร เพราะอะไร', async () => {
+    await withRollback(pool!, async (db) => {
+      const { upload, as, app, users } = await setup(db);
+      const buf = uniquePdf('cancel-own', 2048);
+      const id = (await upload('sales', buf, 'ผิดไฟล์.pdf')).body.data.id as string;
+      const startedAt = Date.now() - 5_000;
+
+      const res = await request(app).post(`/api/documents/${id}/cancel`).set(as('sales')).send({ reason: '  อัปโหลดผิดไฟล์  ' });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.data).toMatchObject({ id, status: 'CANCELLED', cancelReason: 'อัปโหลดผิดไฟล์', cancelledBy: users.sales.username });
+      expect(Date.parse(res.body.data.cancelledAt)).toBeGreaterThan(startedAt);
+
+      expect(await cancelState(db, id)).toEqual({
+        Status: 'CANCELLED', CancelReason: 'อัปโหลดผิดไฟล์', CancelledBy: users.sales.username, HasCancelledAt: 1, FileBytes: buf.length, Jobs: 'CANCELLED',
+      });
+      const audits = await cancelAudits(db, id);
+      expect(audits).toHaveLength(1);
+      expect(audits[0]).toMatchObject({ Username: users.sales.username, OldValue: 'QUEUED', NewValue: 'CANCELLED', Result: 'SUCCESS' });
+      expect(audits[0]!.Remark).toContain('อัปโหลดผิดไฟล์');
+      expect(audits[0]!.LoggedAt.getTime()).toBeGreaterThan(startedAt);
+
+      // ยังเปิดดูเอกสารและไฟล์ได้ ไฟล์ครบทุก byte
+      expect((await request(app).get(`/api/documents/${id}`).set(as('sales'))).body.data.status).toBe('CANCELLED');
+      const file = await request(app).get(`/api/documents/${id}/file`).set(as('sales')).buffer(true).parse(binary);
+      expect(file.status).toBe(200);
+      expect(Buffer.compare(file.body as Buffer, buf)).toBe(0);
+
+      // ยกเลิกซ้ำ = 409 และไม่มี Audit เพิ่ม, Retry เอกสารที่ยกเลิกแล้วไม่ได้
+      const again = await request(app).post(`/api/documents/${id}/cancel`).set(as('sales')).send({ reason: 'ซ้ำ' });
+      expect(again.status).toBe(409);
+      expect(again.body.code).toBe('ALREADY_CANCELLED');
+      expect(await cancelAudits(db, id)).toHaveLength(1);
+      expect((await request(app).post(`/api/documents/${id}/retry`).set(as('sales'))).status).toBe(409);
+    });
+  });
+
+  it('ยกเลิก: Sales ยกเลิกเอกสารของคนอื่นได้ 404 และยกเลิกของตัวเองที่ไม่ใช่ QUEUED ได้ 409 ไม่มีอะไรเปลี่ยน', async () => {
+    await withRollback(pool!, async (db) => {
+      const { upload, as, app } = await setup(db);
+      const others = (await upload('sales', uniquePdf('cancel-other'), 'a.pdf')).body.data.id as string;
+      const r404 = await request(app).post(`/api/documents/${others}/cancel`).set(as('sales2')).send({ reason: 'ไม่ใช่ของฉัน' });
+      expect(r404.status).toBe(404);
+      expect(r404.body.code).toBe('DOCUMENT_NOT_FOUND');
+      expect(r404.body.message).not.toContain(others);
+      // เลขเอกสารที่ไม่มีอยู่จริงก็ได้ 404 แบบเดียวกัน (ไม่บอกว่ามีอยู่)
+      const missing = await request(app).post('/api/documents/DOC-1999-999999/cancel').set(as('sales2')).send({ reason: 'x' });
+      expect({ status: missing.status, code: missing.body.code, message: missing.body.message }).toEqual({ status: 404, code: r404.body.code, message: r404.body.message });
+
+      for (const status of ['PROCESSING', 'PENDING_REVIEW', 'ERROR']) {
+        const own = (await upload('sales2', uniquePdf(`cancel-${status}`), 'b.pdf')).body.data.id as string;
+        await force(db, own, status);
+        const res = await request(app).post(`/api/documents/${own}/cancel`).set(as('sales2')).send({ reason: 'ลองยกเลิก' });
+        expect(res.status, status).toBe(409);
+        expect(res.body.code).toBe('CANCEL_NOT_ALLOWED');
+        expect((await cancelState(db, own)).Status).toBe(status);
+        expect(await cancelAudits(db, own)).toHaveLength(0);
+      }
+      expect((await cancelState(db, others)).Status).toBe('QUEUED');
+      expect(await cancelAudits(db, others)).toHaveLength(0);
+    });
+  });
+
+  it('ยกเลิก: Admin ยกเลิกได้ทุกสถานะที่ยังไม่อนุมัติ แต่ APPROVED, POSTING, POSTING_UNKNOWN, COMPLETED, REJECTED และเอกสารที่เคยอนุมัติแล้วได้ 409', async () => {
+    await withRollback(pool!, async (db) => {
+      const { upload, as, app, users } = await setup(db);
+      const cancel = (id: string) => request(app).post(`/api/documents/${id}/cancel`).set(as('admin')).send({ reason: 'Admin ยกเลิก' });
+      const allowed = ['QUEUED', 'PROCESSING', 'EXTRACTED', 'MAPPED', 'VALIDATED', 'NEED_MAPPING', 'PENDING_REVIEW', 'NEED_REVIEW',
+        'PENDING_APPROVAL', 'DUPLICATE', 'RETRY_WAIT', 'ERROR'];
+      for (const status of allowed) {
+        const id = (await upload('sales', uniquePdf(`admin-${status}`), `${status}.pdf`)).body.data.id as string;
+        if (status !== 'QUEUED') await force(db, id, status);
+        const res = await cancel(id);
+        expect(res.status, `${status}: ${JSON.stringify(res.body)}`).toBe(200);
+        expect(res.body.data).toMatchObject({ status: 'CANCELLED', cancelledBy: users.admin.username });
+        expect((await cancelAudits(db, id))[0]).toMatchObject({ Username: users.admin.username, OldValue: status });
+      }
+      for (const status of ['APPROVED', 'POSTING', 'POSTING_UNKNOWN', 'COMPLETED', 'REJECTED']) {
+        const id = (await upload('sales', uniquePdf(`admin-no-${status}`), `${status}.pdf`)).body.data.id as string;
+        await force(db, id, status);
+        const res = await cancel(id);
+        expect(res.status, status).toBe(409);
+        expect(res.body.code).toBe('CANCEL_NOT_ALLOWED');
+        expect((await cancelState(db, id)).Status).toBe(status);
+      }
+      // ERROR ที่เกิดหลังอนุมัติ (ส่ง SAP ไม่สำเร็จ) ยกเลิกไม่ได้
+      const approved = (await upload('sales', uniquePdf('admin-approved-error'), 'x.pdf')).body.data.id as string;
+      await force(db, approved, 'ERROR');
+      await db.tx.request().input('no', sql.VarChar(20), approved)
+        .query(`UPDATE dbo.Documents SET ApprovedBy = N'approver', ApprovedAt = SYSUTCDATETIME() WHERE DocumentNo = @no`);
+      const res = await cancel(approved);
+      expect(res.status).toBe(409);
+      expect((await cancelState(db, approved)).Status).toBe('ERROR');
+      expect(await cancelAudits(db, approved)).toHaveLength(0);
+    });
+  });
+
+  it('ยกเลิก: Reviewer และ Approver ได้ 403 (ตรวจที่ Server), ไม่มีเหตุผลได้ 400 และเอกสารไม่เปลี่ยน', async () => {
+    await withRollback(pool!, async (db) => {
+      const { upload, as, app } = await setup(db);
+      const id = (await upload('reviewer', uniquePdf('cancel-403'), 'r.pdf')).body.data.id as string;
+      for (const who of ['reviewer', 'approver'] as const) {
+        const res = await request(app).post(`/api/documents/${id}/cancel`).set(as(who)).send({ reason: 'ลองยกเลิก' });
+        expect(res.status, who).toBe(403);
+      }
+      for (const body of [{}, { reason: '' }, { reason: '   ' }, { reason: 'ก'.repeat(501) }]) {
+        const res = await request(app).post(`/api/documents/${id}/cancel`).set(as('admin')).send(body);
+        expect(res.status, JSON.stringify(body)).toBe(400);
+        expect(res.body.message).toMatch(/เหตุผล/);
+      }
+      expect((await cancelState(db, id)).Status).toBe('QUEUED');
+      expect((await cancelState(db, id)).Jobs).toBe('QUEUED');
+      expect(await cancelAudits(db, id)).toHaveLength(0);
+    });
+  });
+
+  it('ยกเลิก: transaction เดียว ล้มตอนยกเลิกงานหรือตอนบันทึก Audit แล้ว Documents และ ProcessingQueue ไม่เปลี่ยน', async () => {
+    await withRollback(pool!, async (db) => {
+      const { upload, actor } = await setup(db);
+      const settings = new SettingsService(db);
+      const fail = () => Promise.reject(new Error('จำลองให้ล้มกลาง transaction'));
+      const id = (await upload('sales', uniquePdf('cancel-rollback'), 'r.pdf')).body.data.id as string;
+      for (const broken of [{ cancelActiveJobs: fail }, { insertAudit: fail }]) {
+        const svc = new DocumentService(db, settings, uploadSteps, { ...cancelSteps, ...broken });
+        await expect(svc.cancel(actor('sales'), id, 'ทดสอบ rollback', { ip: null, userAgent: null, requestId: null })).rejects.toThrow('จำลองให้ล้ม');
+        expect(await cancelState(db, id), Object.keys(broken)[0]).toMatchObject({ Status: 'QUEUED', CancelReason: null, CancelledBy: null, HasCancelledAt: 0, Jobs: 'QUEUED' });
+        expect(await cancelAudits(db, id)).toHaveLength(0);
+      }
+    });
+  });
+
+  it('ยกเลิก: worker ไม่หยิบงานของเอกสารที่ยกเลิก รวมงานที่กำลัง RUNNING และงาน RETRY_WAIT', async () => {
+    await withRollback(pool!, async (db) => {
+      const { upload, as, app } = await setup(db);
+      const pickable = async () => new Set((await listPickableJobs(db.tx, 100_000)).map((j) => j.DocumentNo));
+      const queued = (await upload('sales', uniquePdf('pick-queued'), 'q.pdf')).body.data.id as string;
+      const waiting = (await upload('sales', uniquePdf('pick-wait'), 'w.pdf')).body.data.id as string;
+      const running = (await upload('sales', uniquePdf('pick-running'), 'p.pdf')).body.data.id as string;
+      await force(db, waiting, 'RETRY_WAIT', { status: 'RETRY_WAIT', attempts: 1 });
+      await force(db, running, 'PROCESSING', { status: 'RUNNING', attempts: 1 });
+      await db.tx.request().input('no', sql.VarChar(20), running).query(`UPDATE q SET LockedBy = 'worker-1', LockedUntil = DATEADD(MINUTE, 5, SYSUTCDATETIME())
+FROM dbo.ProcessingQueue q JOIN dbo.Documents d ON d.DocumentId = q.DocumentId WHERE d.DocumentNo = @no`);
+
+      const before = await pickable();
+      expect(before.has(queued) && before.has(waiting)).toBe(true);
+      for (const id of [queued, waiting, running]) {
+        const who = id === queued ? 'sales' : 'admin';
+        expect((await request(app).post(`/api/documents/${id}/cancel`).set(as(who)).send({ reason: 'หยุดงาน' })).status, id).toBe(200);
+        expect((await cancelState(db, id)).Jobs).toBe('CANCELLED');
+      }
+      const after = await pickable();
+      for (const id of [queued, waiting, running]) expect(after.has(id), id).toBe(false);
+      const lock = await scalar(db, `SELECT COUNT(*) AS n FROM dbo.ProcessingQueue q JOIN dbo.Documents d ON d.DocumentId = q.DocumentId
+WHERE d.DocumentNo = @no AND (q.LockedBy IS NOT NULL OR q.LockedUntil IS NOT NULL OR q.CompletedAt IS NULL)`, { no: [sql.VarChar(20), running] });
+      expect(lock).toBe(0);
+
+      // กันอีกชั้น: แม้งานยังเป็น QUEUED แต่เอกสาร CANCELLED แล้ว worker ก็ไม่หยิบ
+      await db.tx.request().input('no', sql.VarChar(20), queued)
+        .query(`UPDATE q SET [Status] = 'QUEUED' FROM dbo.ProcessingQueue q JOIN dbo.Documents d ON d.DocumentId = q.DocumentId WHERE d.DocumentNo = @no`);
+      expect((await pickable()).has(queued)).toBe(false);
+    });
+  });
+
+  it('ยกเลิก: ไฟล์ของเอกสารที่ยกเลิกแล้วอัปโหลดซ้ำได้ (เตือน) by-hash คืนเอกสารใหม่ และ unique index ยังกันเอกสารที่มีผลซ้ำ', async () => {
+    await withRollback(pool!, async (db) => {
+      const { upload, as, app, users } = await setup(db);
+      const buf = uniquePdf('cancel-reupload');
+      const old = (await upload('sales', buf, 'a.pdf')).body.data.id as string;
+      expect((await upload('sales', buf, 'a.pdf')).status).toBe(409);
+      expect((await request(app).post(`/api/documents/${old}/cancel`).set(as('sales')).send({ reason: 'จะอัปโหลดใหม่' })).status).toBe(200);
+
+      const hex = sha(buf).toString('hex');
+      const hint = await request(app).get('/api/documents/by-hash').set(as('sales')).query({ sha256: hex });
+      expect(hint.body.data).toMatchObject({ id: old, status: 'CANCELLED' });
+
+      const again = await upload('sales', buf, 'a.pdf');
+      expect(again.status, JSON.stringify(again.body)).toBe(201);
+      expect(again.body.message).toContain(old);
+      expect(again.body.message).toContain('ยกเลิก');
+      expect(await auditCount(db, users.sales.username, 'UPLOAD', 'WARNING')).toBe(1);
+      const hit = await request(app).get('/api/documents/by-hash').set(as('sales')).query({ sha256: hex });
+      expect(hit.body.data.id).toBe(again.body.data.id);
+      expect((await upload('sales2', buf, 'a.pdf')).status).toBe(409);
+      expect(await docsWithSha(db, buf)).toBe(2);
+
+      // unique index: ตั้งเอกสารเก่ากลับเป็นสถานะที่มีผลตรง ๆ ต้องชนกับเอกสารใหม่
+      await expect(
+        db.tx.request().input('no', sql.VarChar(20), old)
+          .query(`UPDATE dbo.Documents SET [Status] = 'QUEUED', CancelReason = NULL, CancelledBy = NULL, CancelledAt = NULL WHERE DocumentNo = @no`),
+      ).rejects.toThrow(/UQ_Documents_Sha256/);
+    });
+  });
+
+  it('ยกเลิก: รายการปกติซ่อน CANCELLED แต่กรองสถานะ CANCELLED ดูได้ และ CHECK บังคับให้มีเหตุผล', async () => {
+    await withRollback(pool!, async (db) => {
+      const { upload, as, app } = await setup(db);
+      const tag = `cxl${Date.now()}`;
+      const keep = (await upload('sales', uniquePdf('keep'), `${tag}-keep.pdf`)).body.data.id as string;
+      const gone = (await upload('sales', uniquePdf('gone'), `${tag}-gone.pdf`)).body.data.id as string;
+      await request(app).post(`/api/documents/${gone}/cancel`).set(as('sales')).send({ reason: 'ไม่ใช้แล้ว' });
+
+      const ids = async (query: Record<string, string>, who: Who = 'sales') =>
+        (await request(app).get('/api/documents').set(as(who)).query({ search: tag, ...query })).body.data as { total: number; items: { id: string }[] };
+      for (const who of ['sales', 'reviewer', 'admin'] as const) {
+        expect((await ids({}, who)).items.map((d) => d.id), who).toEqual([keep]);
+      }
+      expect((await ids({ 'status[]': 'CANCELLED' })).items.map((d) => d.id)).toEqual([gone]);
+      const both = await ids({ status: 'QUEUED,CANCELLED' });
+      expect(both.total).toBe(2);
+
+      // CK_Documents_Cancel: CANCELLED ที่ไม่มีเหตุผล หรือมีเหตุผลแต่ไม่ใช่ CANCELLED ถูกปฏิเสธ
+      await expect(db.tx.request().input('no', sql.VarChar(20), keep).query(`UPDATE dbo.Documents SET [Status] = 'CANCELLED' WHERE DocumentNo = @no`))
+        .rejects.toThrow(/CK_Documents_Cancel/);
+      await expect(db.tx.request().input('no', sql.VarChar(20), keep).query(`UPDATE dbo.Documents SET CancelReason = N'x' WHERE DocumentNo = @no`))
+        .rejects.toThrow(/CK_Documents_Cancel/);
     });
   });
 });

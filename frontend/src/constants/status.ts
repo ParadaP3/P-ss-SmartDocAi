@@ -37,9 +37,26 @@ export const STATUS_CONFIG: Record<DocumentStatus, StatusStyle> = {
   REJECTED: { label: 'Rejected', labelTh: 'ปฏิเสธ', ...red },
   RETRY_WAIT: { label: 'Retry Wait', labelTh: 'รอลองใหม่', ...orange },
   ERROR: { label: 'Error', labelTh: 'ผิดพลาด', color: '#FFFFFF', bg: colors.error },
+  CANCELLED: { label: 'Cancelled', labelTh: 'ยกเลิกแล้ว', color: '#64748B', bg: '#F8FAFC' },
 };
 
 export const ALL_STATUSES = Object.keys(STATUS_CONFIG) as DocumentStatus[];
+
+/**
+ * ยกเลิกเอกสาร (ต้องตรงกับ backend/src/domain/documentStatus.ts, Backend ตรวจซ้ำเสมอ)
+ * Admin: ยังไม่อนุมัติและยังไม่ส่ง SAP, Sales: เฉพาะของตัวเองที่ยังรอคิว, Reviewer/Approver: ไม่มีสิทธิ์
+ */
+export const ADMIN_CANCELLABLE_STATUSES: DocumentStatus[] = [
+  'QUEUED', 'PROCESSING', 'EXTRACTED', 'MAPPED', 'VALIDATED', 'NEED_MAPPING', 'PENDING_REVIEW', 'NEED_REVIEW',
+  'PENDING_APPROVAL', 'DUPLICATE', 'RETRY_WAIT', 'ERROR',
+];
+export const SALES_CANCELLABLE_STATUSES: DocumentStatus[] = ['QUEUED'];
+
+/** ไฟล์ซ้ำกับเอกสารสถานะนี้อัปโหลดใหม่ได้ (พร้อมคำเตือน) */
+export const REUPLOADABLE_STATUSES: DocumentStatus[] = ['REJECTED', 'CANCELLED'];
+
+/** ไม่แสดงในรายการเอกสารปกติ เลือกในตัวกรองสถานะจึงเห็น */
+export const HIDDEN_BY_DEFAULT_STATUSES: DocumentStatus[] = ['CANCELLED'];
 
 /** สถานะที่ยังแก้ไขข้อมูล SO ได้ (หลัง Submit/Approve ห้ามแก้ไขโดยตรง) */
 export const EDITABLE_STATUSES: DocumentStatus[] = ['EXTRACTED', 'NEED_MAPPING', 'MAPPED', 'VALIDATED', 'PENDING_REVIEW', 'NEED_REVIEW'];

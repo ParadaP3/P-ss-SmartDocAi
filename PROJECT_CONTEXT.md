@@ -155,7 +155,7 @@ Database แยก ห้ามสร้างตาราง PASS ใน SAP Co
 NEW → QUEUED → PROCESSING → EXTRACTED → MAPPED → VALIDATED → PENDING_REVIEW
     → PENDING_APPROVAL → APPROVED → POSTING → COMPLETED
 ```
-Exception: `NEED_MAPPING`, `NEED_REVIEW`, `DUPLICATE`, `REJECTED`, `RETRY_WAIT`, `POSTING_UNKNOWN`, `ERROR`
+Exception: `NEED_MAPPING`, `NEED_REVIEW`, `DUPLICATE`, `REJECTED`, `RETRY_WAIT`, `POSTING_UNKNOWN`, `ERROR`, `CANCELLED` (ยกเลิกเอกสาร BE-4.1: Sales ยกเลิกของตัวเองที่ QUEUED, Admin ยกเลิกได้ทุกเอกสารที่ยังไม่อนุมัติ ไม่ลบไฟล์)
 
 Backend ต้องคุม status transition ไม่ให้ข้ามขั้นตอน ยกเว้นเมื่อปิด Approval: `PENDING_REVIEW → APPROVED` (AUTO) ได้ โดยต้องผ่าน Validation ก่อน
 
@@ -288,7 +288,10 @@ C:\Web\pass-mcp-server\
 
 - **BE-4 เสร็จ** (2026-12-22) Upload + เก็บไฟล์ใน SQL + Documents API + เชื่อม UI, migration 0006, test 131/131 และตรวจกับ API จริงผ่าน ผลใน `backend/docs/ARCHITECTURE.md` ข้อ 8.2 รอผู้ใช้ลองอัปโหลดบนหน้าเว็บ
 
-**ถัดไป:** BE-5 (Processing Queue + Worker + PDF Extraction + Mock AI)
+- ผู้ใช้ลองอัปโหลดบนหน้าเว็บจริงผ่านครบ 8 ข้อ (2026-12-23)
+- **BE-4.1 เสร็จ** (2026-12-23) ยกเลิกเอกสาร (`CANCELLED`) migration 0007, test 149/149, ตรวจกับ API จริง 46/46 ผลใน `backend/docs/ARCHITECTURE.md` ข้อ 8.3 รอผู้ใช้ลองบนหน้าเว็บ
+
+**ถัดไป:** BE-5 (Processing Queue + Worker + PDF Extraction + Mock AI) ต้องหยิบงานผ่าน `listPickableJobs`
 
 **ยังไม่เริ่ม:** Roadmap 08–20 = BE-5 ถึง BE-11 ใน `BACKEND_PHASES.md`
 

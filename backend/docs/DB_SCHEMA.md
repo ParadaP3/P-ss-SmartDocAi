@@ -107,8 +107,8 @@ erDiagram
 | FileType | varchar(4) | N | CHECK `PDF`, `JPG`, `JPEG`, `PNG` |
 | MimeType | varchar(50) | N | จาก signature ไม่ใช่จาก client |
 | FileSize | int | N | CHECK > 0 และ <= 20971520 |
-| Sha256 | binary(32) | N | **UQ** `UQ_Documents_Sha256` เฉพาะ `WHERE Status <> 'REJECTED'` |
-| Status | varchar(20) | N | CHECK 18 ค่า |
+| Sha256 | binary(32) | N | **UQ** `UQ_Documents_Sha256` เฉพาะ `WHERE Status <> 'REJECTED' AND Status <> 'CANCELLED'` (0007) |
+| Status | varchar(20) | N | CHECK 19 ค่า (0007 เพิ่ม `CANCELLED`) |
 | CustomerNameFromDocument | nvarchar(200) | ? | API `customerName` ใช้เป็น key ของ mapping **ห้ามแก้ตาม SO** |
 | CustomerTaxIdFromDocument | varchar(20) | ? | |
 | CardCode | nvarchar(15) | ? | API `customerId` ปรับตาม SO เมื่อบันทึก |
@@ -120,13 +120,15 @@ erDiagram
 | ApprovedBy / ApprovedAt | nvarchar(100) / datetime2(3) | ? | รอบล่าสุด ข้อมูลจริงอยู่ที่ Approvals |
 | RejectReason / ReturnReason | nvarchar(500) | ? | |
 | ErrorMessage | nvarchar(1000) | ? | ข้อความที่แสดงผู้ใช้ได้ |
+| CancelReason / CancelledBy / CancelledAt | nvarchar(500) / varchar(50) / datetime2(3) | ? | ยกเลิกเอกสาร (0007) CHECK `CK_Documents_Cancel`: มีครบทั้งสามค่าเมื่อ `CANCELLED` เท่านั้น |
 | UploadedByUserId | bigint | N | **FK** Users |
 | UploadedAt | datetime2(3) | N | |
 | UpdatedAt | datetime2(3) | N | |
 | RowVer | rowversion | N | |
 
 **IX** `(Status, UploadedAt DESC)`, `(UploadedAt DESC)`, `(UploadedByUserId, UploadedAt DESC)`, `(CardCode, CustomerPo)`, `(Sha256)` สำหรับหาไฟล์ซ้ำรวมเอกสาร `REJECTED`
-`REJECTED` ต้องเป็นสถานะสุดท้าย ถ้าเปิดกลับได้อาจชนกับไฟล์เดิมที่อัปโหลดใหม่แล้ว
+`REJECTED` และ `CANCELLED` ต้องเป็นสถานะสุดท้าย ถ้าเปิดกลับได้อาจชนกับไฟล์เดิมที่อัปโหลดใหม่แล้ว
+ยกเลิกเอกสารไม่ลบแถวใน Documents หรือ DocumentFiles (STATE_MACHINE #37)
 เปลี่ยน `Status` ผ่าน state machine เท่านั้น ด้วย `UPDATE ... WHERE DocumentId = @id AND Status = @from` แล้วตรวจว่ามีผล 1 แถว
 `salesOrderId` ใน API ได้จาก join `SalesOrderHeader`
 
@@ -320,7 +322,7 @@ erDiagram
 | JobNo | varchar(20) | N | `JOB-0001` **UQ** |
 | DocumentId | bigint | N | **FK** Documents |
 | JobType | varchar(25) | N | CHECK `DOCUMENT_QUEUE`, `AI_EXTRACTION`, `MASTER_DATA_MAPPING`, `VALIDATION` |
-| Status | varchar(15) | N | CHECK `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, `RETRY_WAIT` |
+| Status | varchar(15) | N | CHECK `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, `RETRY_WAIT`, `CANCELLED` (0007: งานของเอกสารที่ถูกยกเลิก worker ไม่หยิบ) |
 | Attempts | int | N | ค่าเริ่มต้น 0 API `retryCount` |
 | NextRunAt | datetime2(3) | N | |
 | LockedBy / LockedUntil | varchar(100) / datetime2(3) | ? | lease ต่ออายุระหว่างทำงาน |
@@ -412,7 +414,7 @@ Retry ใช้แถวและ IntegrationId เดิม ถ้าอนุ�
 | AuditLogId | bigint IDENTITY | N | **PK** |
 | LoggedAt | datetime2(3) | N | |
 | Username | varchar(50) | N | เก็บเป็นข้อความ `system` สำหรับ worker |
-| Action | varchar(20) | N | ค่าตาม `AuditAction` + `DOWNLOAD` |
+| Action | varchar(20) | N | ค่าตาม `AuditAction` + `DOWNLOAD` และ `CANCEL` (0007) |
 | DocumentId | bigint | ? | **FK** Documents เพิ่ม FK ใน migration ของ BE-4 |
 | FieldName | nvarchar(200) | ? | |
 | OldValue / NewValue | nvarchar(1000) | ? | ห้ามเก็บรหัสผ่านหรือ secret |
@@ -464,6 +466,7 @@ Seed: `approval.approvalEnabled = true`, `approval.approverRoles = ["APPROVER"]`
 | BE-2 | SchemaMigrations, NumberCounters, Users, Roles, UserRoles, SystemSettings, AuditLogs |
 | BE-3 | UserSessions |
 | BE-4 | Documents, DocumentFiles, ProcessingQueue |
+| BE-4.1 | 0007 แก้ตารางเดิม: `CANCELLED` ใน Documents/ProcessingQueue, คอลัมน์ Cancel*, `UQ_Documents_Sha256` ใหม่, Audit `CANCEL` |
 | BE-5 | DocumentExtractions, JobLogs |
 | BE-7 | CustomerMappings, ItemMappings, MappingHistory, ตาราง Sap* |
 | BE-8 | SalesOrderHeader, SalesOrderLines, DocumentVersions, ValidationResults |

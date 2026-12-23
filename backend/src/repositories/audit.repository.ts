@@ -1,11 +1,11 @@
 import sql from 'mssql';
 import type { Queryable } from '../config/db.js';
 
-/** ค่าตาม frontend/src/types/audit.ts + DOWNLOAD (CHECK ใน migration 0003) */
+/** ค่าตาม frontend/src/types/audit.ts + DOWNLOAD (CHECK ใน migration 0003) + CANCEL (migration 0007) */
 export type AuditAction =
   | 'LOGIN' | 'LOGOUT' | 'UPLOAD' | 'AI_EXTRACT' | 'MAPPING' | 'EDIT' | 'VALIDATE' | 'SUBMIT'
   | 'APPROVE' | 'REJECT' | 'RETURN' | 'AUTO_APPROVED' | 'POST_SAP' | 'VERIFY_SAP' | 'RETRY'
-  | 'USER' | 'SETTINGS' | 'DOWNLOAD';
+  | 'USER' | 'SETTINGS' | 'DOWNLOAD' | 'CANCEL';
 
 export type AuditResult = 'SUCCESS' | 'FAILED' | 'WARNING';
 

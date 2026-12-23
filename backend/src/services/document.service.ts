@@ -1,12 +1,20 @@
 import { createHash } from 'node:crypto';
 import type { Db, Queryable } from '../config/db.js';
 import { isUniqueViolation } from '../config/db.js';
-import { RETRYABLE_STATUSES, REUPLOADABLE_STATUS, type DocumentStatus } from '../domain/documentStatus.js';
+import {
+  ADMIN_CANCELLABLE_STATUSES,
+  HIDDEN_BY_DEFAULT_STATUSES,
+  isReuploadable,
+  RETRYABLE_STATUSES,
+  SALES_CANCELLABLE_STATUSES,
+  type DocumentStatus,
+} from '../domain/documentStatus.js';
 import { hasPermission } from '../domain/permissions.js';
 import { inspectUpload, type FileType, type IncomingFile } from '../domain/uploadPolicy.js';
 import { insertAudit, type AuditEntry } from '../repositories/audit.repository.js';
 import { nextDocumentNo, nextJobNo } from '../repositories/counter.repository.js';
 import {
+  cancelActiveJobs,
   fileLength,
   findDocumentById,
   findDocumentByNo,
@@ -53,6 +61,9 @@ export interface PoDocumentDto {
   rejectReason?: string;
   returnReason?: string;
   errorMessage?: string;
+  cancelReason?: string;
+  cancelledBy?: string;
+  cancelledAt?: string;
 }
 
 /** ผลของ by-hash เมื่อไฟล์ซ้ำเป็นของผู้อื่นที่ผู้เรียกไม่มีสิทธิ์เห็น (API_CONTRACT.md ข้อ 2 Documents) */
@@ -98,6 +109,9 @@ export function toDocumentDto(r: DocumentRow): PoDocumentDto {
     rejectReason: r.RejectReason ?? undefined,
     returnReason: r.ReturnReason ?? undefined,
     errorMessage: r.ErrorMessage ?? undefined,
+    cancelReason: r.CancelReason ?? undefined,
+    cancelledBy: r.CancelledBy ?? undefined,
+    cancelledAt: iso(r.CancelledAt),
   };
   for (const [k, v] of Object.entries(optional)) if (v !== undefined) Object.assign(dto, { [k]: v });
   return dto;
@@ -106,6 +120,19 @@ export function toDocumentDto(r: DocumentRow): PoDocumentDto {
 /** ฟังก์ชันที่เขียน DB ตอนอัปโหลด แยกไว้ให้ test สั่งให้ล้มกลางทางเพื่อตรวจว่า transaction rollback ครบ */
 export const uploadSteps = { insertDocument, insertDocumentFile, transitionDocumentStatus, insertProcessingJob, insertAudit };
 export type UploadSteps = typeof uploadSteps;
+
+/** ฟังก์ชันที่เขียน DB ตอนยกเลิก แยกไว้ให้ test สั่งให้ล้มกลางทาง (ต้อง rollback ทั้ง Documents, ProcessingQueue และ Audit) */
+export const cancelSteps = { transitionDocumentStatus, cancelActiveJobs, insertAudit };
+export type CancelSteps = typeof cancelSteps;
+
+/** สถานะที่ผู้ใช้ role นี้ยกเลิกได้ (สิทธิ์ documents.cancel ตรวจที่ route แล้ว) */
+export function cancellableStatuses(role: AuthContext['role']): readonly DocumentStatus[] {
+  if (hasPermission(role, 'documents.cancelAny')) return ADMIN_CANCELLABLE_STATUSES;
+  if (hasPermission(role, 'documents.cancel')) return SALES_CANCELLABLE_STATUSES;
+  return [];
+}
+
+const STATUS_WORD: Partial<Record<DocumentStatus, string>> = { REJECTED: 'ถูก Reject แล้ว', CANCELLED: 'ถูกยกเลิกแล้ว' };
 
 export interface OpenedFile {
   fileName: string;
@@ -122,10 +149,13 @@ export class DocumentService {
     private readonly db: Db,
     private readonly settings: SettingsService,
     private readonly steps: UploadSteps = uploadSteps,
+    private readonly cancelling: CancelSteps = cancelSteps,
   ) {}
 
   async list(actor: AuthContext, query: DocumentListQuery): Promise<Paginated<PoDocumentDto>> {
-    const { rows, total } = await this.db.run((q) => listDocuments(q, { ...query, ownerId: documentScope(actor) }));
+    // ไม่ระบุสถานะ = ซ่อน CANCELLED, เลือก CANCELLED ในตัวกรองจึงเห็น
+    const filter = { ...query, ownerId: documentScope(actor), excludeStatuses: HIDDEN_BY_DEFAULT_STATUSES };
+    const { rows, total } = await this.db.run((q) => listDocuments(q, filter));
     return { items: rows.map(toDocumentDto), total, page: query.page, pageSize: query.pageSize };
   }
 
@@ -134,7 +164,7 @@ export class DocumentService {
   }
 
   /**
-   * หาไฟล์ซ้ำก่อนอัปโหลด: คืนเอกสารที่ยังมีผลก่อน ถ้าไม่มีจึงคืนเอกสาร REJECTED ล่าสุด
+   * หาไฟล์ซ้ำก่อนอัปโหลด: คืนเอกสารที่ยังมีผลก่อน ถ้าไม่มีจึงคืนเอกสาร REJECTED หรือ CANCELLED ล่าสุด
    * ถ้าเอกสารเป็นของคนอื่นที่ผู้เรียกไม่มีสิทธิ์เห็น ส่งเฉพาะ id และ status
    */
   async findByHash(actor: AuthContext, sha256: Buffer): Promise<PoDocumentDto | DuplicateHint | null> {
@@ -147,7 +177,7 @@ export class DocumentService {
 
   /**
    * บันทึกเอกสาร + ไฟล์ + งานในคิว ใน transaction เดียว สถานะหลัง commit = QUEUED ไม่เขียนไฟล์ลง disk
-   * ไฟล์ซ้ำกับเอกสารที่ยังมีผล = 409, ซ้ำเฉพาะกับเอกสาร REJECTED = รับได้พร้อมคำเตือน
+   * ไฟล์ซ้ำกับเอกสารที่ยังมีผล = 409, ซ้ำเฉพาะกับเอกสาร REJECTED หรือ CANCELLED = รับได้พร้อมคำเตือน
    */
   async upload(actor: AuthContext, file: IncomingFile | undefined, meta: RequestMeta): Promise<{ document: PoDocumentDto; warning?: string }> {
     const info = inspectUpload(file, await this.settings.uploadPolicy());
@@ -157,14 +187,14 @@ export class DocumentService {
       this.steps.insertAudit(q, { username: actor.username, action: 'UPLOAD', fieldName: info.fileName, newValue: info.fileName, requestId: meta.requestId, ipAddress: meta.ip, ...e });
 
     const existing = await this.db.run((q) => findDocumentsBySha256(q, sha));
-    const active = existing.find((d) => d.Status !== REUPLOADABLE_STATUS);
+    const active = existing.find((d) => !isReuploadable(d.Status));
     if (active) throw await this.duplicate(active, audit);
-    const rejected = existing[0];
+    const previous = existing[0];
 
     // จองเลขใน transaction สั้นแยกจากการบันทึกไฟล์ ไม่ให้การอัปโหลดพร้อมกันรอกัน (เลขข้ามได้ ตาม DB_SCHEMA ข้อ 9)
     const { documentNo, jobNo } = await this.db.transaction(async (q) => ({ documentNo: await nextDocumentNo(q), jobNo: await nextJobNo(q) }));
-    const warning = rejected
-      ? `ไฟล์นี้เคยอัปโหลดเป็น ${rejected.DocumentNo} ซึ่งถูก Reject แล้ว ระบบรับไฟล์ใหม่เป็น ${documentNo}`
+    const warning = previous
+      ? `ไฟล์นี้เคยอัปโหลดเป็น ${previous.DocumentNo} ซึ่ง${STATUS_WORD[previous.Status] ?? previous.Status} ระบบรับไฟล์ใหม่เป็น ${documentNo}`
       : undefined;
 
     try {
@@ -181,7 +211,7 @@ export class DocumentService {
     } catch (err) {
       // อัปโหลดไฟล์เดียวกันพร้อมกัน: unique index UQ_Documents_Sha256 กันไว้ คนที่สองได้ 409
       if (isUniqueViolation(err) && String((err as Error).message).includes('UQ_Documents_Sha256')) {
-        const winner = (await this.db.run((q) => findDocumentsBySha256(q, sha))).find((d) => d.Status !== REUPLOADABLE_STATUS);
+        const winner = (await this.db.run((q) => findDocumentsBySha256(q, sha))).find((d) => !isReuploadable(d.Status));
         if (winner) throw await this.duplicate(winner, audit);
       }
       throw err;
@@ -264,6 +294,51 @@ export class DocumentService {
         documentId: doc.DocumentId,
         oldValue: doc.Status,
         remark,
+        requestId: meta.requestId,
+        ipAddress: meta.ip,
+      });
+      return findDocumentById(q, doc.DocumentId);
+    });
+    if (!row) throw AppError.notFound(NOT_FOUND, 'DOCUMENT_NOT_FOUND');
+    return toDocumentDto(row);
+  }
+
+  /**
+   * ยกเลิกเอกสาร (STATE_MACHINE ข้อ 3 #37) ไม่ลบแถว Documents หรือ DocumentFiles
+   * Documents → CANCELLED, งานค้างใน ProcessingQueue → CANCELLED และ Audit CANCEL อยู่ใน transaction เดียว
+   * - Sales: เฉพาะเอกสารของตัวเอง (ของคนอื่น = 404) ที่ QUEUED
+   * - Admin: ทุกเอกสารใน ADMIN_CANCELLABLE_STATUSES ที่ยังไม่เคยอนุมัติ (ApprovedAt IS NULL)
+   * - Reviewer, Approver: 403 ที่ route (documents.cancel)
+   */
+  async cancel(actor: AuthContext, documentNo: string, reason: string, meta: RequestMeta): Promise<PoDocumentDto> {
+    const allowed = cancellableStatuses(actor.role);
+    if (allowed.length === 0) throw AppError.forbidden();
+    const row = await this.db.transaction(async (q) => {
+      const doc = await lockDocumentByNo(q, documentNo, documentScope(actor));
+      if (!doc) throw AppError.notFound(NOT_FOUND, 'DOCUMENT_NOT_FOUND');
+      if (doc.Status === 'CANCELLED') throw AppError.conflict(`${doc.DocumentNo} ถูกยกเลิกไปแล้ว`, 'ALREADY_CANCELLED');
+      if (!allowed.includes(doc.Status)) {
+        throw AppError.conflict(
+          allowed.length === 1
+            ? `ยกเลิกได้เฉพาะเอกสารที่ยังรอคิว (${allowed[0]}) ปัจจุบัน ${doc.Status}`
+            : `เอกสารสถานะ ${doc.Status} ยกเลิกไม่ได้ (อนุมัติแล้ว ส่ง SAP แล้ว หรือเป็นสถานะสุดท้าย)`,
+          'CANCEL_NOT_ALLOWED',
+        );
+      }
+      // ERROR/RETRY_WAIT ของงานส่ง SAP (BE-10) และเอกสารที่เคยอนุมัติแล้ว ห้ามยกเลิก
+      if (doc.ApprovedAt) throw AppError.conflict('เอกสารนี้อนุมัติแล้ว ยกเลิกไม่ได้', 'CANCEL_NOT_ALLOWED');
+
+      await this.cancelling.transitionDocumentStatus(q, doc.DocumentId, doc.Status, 'CANCELLED', { cancel: { reason, by: actor.username } });
+      const jobs = await this.cancelling.cancelActiveJobs(q, doc.DocumentId, `ยกเลิกเอกสารโดย ${actor.username}: ${reason}`);
+      await this.cancelling.insertAudit(q, {
+        username: actor.username,
+        action: 'CANCEL',
+        result: 'SUCCESS',
+        documentId: doc.DocumentId,
+        fieldName: 'Status',
+        oldValue: doc.Status,
+        newValue: 'CANCELLED',
+        remark: `เหตุผล: ${reason}${jobs ? ` (ยกเลิกงานในคิว ${jobs} งาน)` : ''}`,
         requestId: meta.requestId,
         ipAddress: meta.ip,
       });

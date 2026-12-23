@@ -70,3 +70,15 @@ export const documentListQuery = z
     ...(from ? { fromUtc: bangkokDayStartUtc(from) } : {}),
     ...(to ? { toUtc: new Date(bangkokDayStartUtc(to).getTime() + DAY_MS) } : {}),
   }));
+
+/** POST /documents/:id/cancel ต้องมีเหตุผล (เก็บใน Documents.CancelReason nvarchar(500) และ AuditLogs) */
+export const cancelBody = z.object(
+  {
+    reason: z
+      .string({ error: 'กรุณาระบุเหตุผลที่ยกเลิก' })
+      .trim()
+      .min(1, 'กรุณาระบุเหตุผลที่ยกเลิก')
+      .max(500, 'เหตุผลต้องไม่เกิน 500 ตัวอักษร'),
+  },
+  { error: 'กรุณาระบุเหตุผลที่ยกเลิก' },
+);

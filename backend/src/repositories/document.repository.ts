@@ -32,6 +32,9 @@ export interface DocumentRow {
   RejectReason: string | null;
   ReturnReason: string | null;
   ErrorMessage: string | null;
+  CancelReason: string | null;
+  CancelledBy: string | null;
+  CancelledAt: Date | null;
   UploadedByUserId: string;
   UploadedBy: string;
   UploadedAt: Date;
@@ -41,7 +44,7 @@ const SELECT_DOCUMENT = `
 SELECT d.DocumentId, d.DocumentNo, d.FileName, d.FileType, d.MimeType, d.FileSize, d.Sha256, d.[Status],
        d.CustomerNameFromDocument, d.CardCode, d.CustomerPo, d.DocumentTotal, d.AiConfidence, d.ProcessingTimeSec,
        d.SubmittedBy, d.SubmittedAt, d.ApprovedBy, d.ApprovedAt, d.RejectReason, d.ReturnReason, d.ErrorMessage,
-       d.UploadedByUserId, u.Username AS UploadedBy, d.UploadedAt
+       d.CancelReason, d.CancelledBy, d.CancelledAt, d.UploadedByUserId, u.Username AS UploadedBy, d.UploadedAt
 FROM dbo.Documents d
 JOIN dbo.Users u ON u.UserId = d.UploadedByUserId`;
 
@@ -75,14 +78,14 @@ export async function findDocumentById(q: Queryable, documentId: string): Promis
 
 /**
  * เอกสารทั้งหมดที่ไฟล์ SHA256 ตรงกัน (ไม่กรองสิทธิ์ เพราะต้องใช้ตัดสินไฟล์ซ้ำทั้งระบบ)
- * เรียง: เอกสารที่ยังมีผล (ไม่ใช่ REJECTED) ก่อน แล้วล่าสุดก่อน
+ * เรียง: เอกสารที่ยังมีผล (ไม่ใช่ REJECTED หรือ CANCELLED) ก่อน แล้วล่าสุดก่อน
  */
 export async function findDocumentsBySha256(q: Queryable, sha256: Buffer): Promise<DocumentRow[]> {
   const r = await q
     .request()
     .input('sha', sql.VarBinary(32), sha256)
     .query<DocumentRow>(`${SELECT_DOCUMENT} WHERE d.Sha256 = @sha
-ORDER BY CASE WHEN d.[Status] = 'REJECTED' THEN 1 ELSE 0 END, d.UploadedAt DESC, d.DocumentId DESC`);
+ORDER BY CASE WHEN d.[Status] IN ('REJECTED', 'CANCELLED') THEN 1 ELSE 0 END, d.UploadedAt DESC, d.DocumentId DESC`);
   return r.recordset;
 }
 
@@ -133,19 +136,25 @@ export async function transitionDocumentStatus(
   documentId: string,
   from: DocumentStatus,
   to: DocumentStatus,
-  opts: { clearError?: boolean } = {},
+  opts: { clearError?: boolean; cancel?: { reason: string; by: string } } = {},
 ): Promise<void> {
   if (!canTransition(from, to)) {
     throw AppError.conflict(`เปลี่ยนสถานะจาก ${from} เป็น ${to} ไม่ได้`, 'INVALID_STATUS_TRANSITION');
   }
-  const r = await q
+  // CK_Documents_Cancel: CANCELLED ต้องมีเหตุผล ผู้ยกเลิก และเวลาเสมอ
+  if ((to === 'CANCELLED') !== !!opts.cancel) throw new Error('เปลี่ยนเป็น CANCELLED ต้องส่ง cancel และส่งได้เฉพาะ CANCELLED');
+  const req = q
     .request()
     .input('id', sql.BigInt, documentId)
     .input('from', sql.VarChar(20), from)
-    .input('to', sql.VarChar(20), to)
-    .query(`UPDATE dbo.Documents
-SET [Status] = @to, UpdatedAt = SYSUTCDATETIME()${opts.clearError ? ', ErrorMessage = NULL' : ''}
-WHERE DocumentId = @id AND [Status] = @from`);
+    .input('to', sql.VarChar(20), to);
+  const set = ['[Status] = @to', 'UpdatedAt = SYSUTCDATETIME()'];
+  if (opts.clearError) set.push('ErrorMessage = NULL');
+  if (opts.cancel) {
+    req.input('cancelReason', sql.NVarChar(500), opts.cancel.reason).input('cancelledBy', sql.VarChar(50), opts.cancel.by);
+    set.push('CancelReason = @cancelReason', 'CancelledBy = @cancelledBy', 'CancelledAt = SYSUTCDATETIME()');
+  }
+  const r = await req.query(`UPDATE dbo.Documents SET ${set.join(', ')} WHERE DocumentId = @id AND [Status] = @from`);
   if (r.rowsAffected[0] !== 1) {
     throw AppError.conflict('สถานะเอกสารเปลี่ยนไปแล้ว กรุณารีเฟรชแล้วลองใหม่', 'STATUS_CHANGED');
   }
@@ -194,6 +203,8 @@ export type DocumentSortField = keyof typeof DOCUMENT_SORT_FIELDS;
 export interface DocumentFilter {
   ownerId: string | null;
   statuses?: DocumentStatus[];
+  /** ใช้เมื่อไม่ได้ระบุ statuses: ซ่อนสถานะเหล่านี้ (เช่น CANCELLED) */
+  excludeStatuses?: readonly DocumentStatus[];
   customerId?: string;
   /** UTC ตั้งแต่ (รวม) */
   fromUtc?: Date;
@@ -214,6 +225,7 @@ export async function listDocuments(q: Queryable, f: DocumentFilter): Promise<{ 
   const bind = (req: sql.Request) => {
     req.input('ownerId', sql.BigInt, f.ownerId);
     if (f.statuses?.length) f.statuses.forEach((s, i) => req.input(`s${i}`, sql.VarChar(20), s));
+    else f.excludeStatuses?.forEach((s, i) => req.input(`x${i}`, sql.VarChar(20), s));
     if (f.customerId) req.input('cardCode', sql.NVarChar(15), f.customerId);
     if (f.fromUtc) req.input('fromUtc', sql.DateTime2(3), f.fromUtc);
     if (f.toUtc) req.input('toUtc', sql.DateTime2(3), f.toUtc);
@@ -221,6 +233,7 @@ export async function listDocuments(q: Queryable, f: DocumentFilter): Promise<{ 
     return req;
   };
   if (f.statuses?.length) where.push(`d.[Status] IN (${f.statuses.map((_, i) => `@s${i}`).join(', ')})`);
+  else if (f.excludeStatuses?.length) where.push(`d.[Status] NOT IN (${f.excludeStatuses.map((_, i) => `@x${i}`).join(', ')})`);
   if (f.customerId) where.push('d.CardCode = @cardCode');
   if (f.fromUtc) where.push('d.UploadedAt >= @fromUtc');
   if (f.toUtc) where.push('d.UploadedAt < @toUtc');
@@ -248,7 +261,12 @@ export async function listDocuments(q: Queryable, f: DocumentFilter): Promise<{ 
 /* ------------------------------ ProcessingQueue ----------------------------- */
 
 export type JobType = 'DOCUMENT_QUEUE' | 'AI_EXTRACTION' | 'MASTER_DATA_MAPPING' | 'VALIDATION';
-export type JobStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'RETRY_WAIT';
+export type JobStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'RETRY_WAIT' | 'CANCELLED';
+
+/** งานที่ worker หยิบได้ (BE-5 ต้องหยิบผ่าน listPickableJobs เท่านั้น) */
+export const PICKABLE_JOB_STATUSES: readonly JobStatus[] = ['QUEUED', 'RETRY_WAIT'];
+/** งานที่ยังค้าง (ตรงกับ UQ_ProcessingQueue_ActivePerDocument) */
+export const ACTIVE_JOB_STATUSES: readonly JobStatus[] = ['QUEUED', 'RUNNING', 'RETRY_WAIT'];
 
 export interface JobRow {
   JobId: string;
@@ -292,4 +310,41 @@ export async function runWaitingJobNow(q: Queryable, documentId: string): Promis
     .input('id', sql.BigInt, documentId)
     .query(`UPDATE dbo.ProcessingQueue SET NextRunAt = SYSUTCDATETIME() WHERE DocumentId = @id AND [Status] = 'RETRY_WAIT'`);
   return (r.rowsAffected[0] ?? 0) > 0;
+}
+
+/**
+ * ยกเลิกงานที่ค้างของเอกสาร (QUEUED, RUNNING, RETRY_WAIT → CANCELLED) และปล่อย lock
+ * worker ที่กำลังทำงาน RUNNING อยู่จะเปลี่ยนสถานะเอกสารต่อไม่ได้ เพราะ UPDATE ... WHERE Status = @from ไม่ตรงแล้ว
+ * คืนจำนวนงานที่ยกเลิก
+ */
+export async function cancelActiveJobs(q: Queryable, documentId: string, message: string): Promise<number> {
+  const r = await q
+    .request()
+    .input('id', sql.BigInt, documentId)
+    .input('msg', sql.NVarChar(1000), message.slice(0, 1000))
+    .query(`UPDATE dbo.ProcessingQueue
+SET [Status] = 'CANCELLED', CompletedAt = SYSUTCDATETIME(), ErrorMessage = @msg, LockedBy = NULL, LockedUntil = NULL
+WHERE DocumentId = @id AND [Status] IN (${ACTIVE_JOB_STATUSES.map((s) => `'${s}'`).join(', ')})`);
+  return r.rowsAffected[0] ?? 0;
+}
+
+export interface PickableJobRow extends JobRow {
+  DocumentId: string;
+  DocumentNo: string;
+}
+
+/**
+ * งานที่ถึงเวลาทำ เก่าสุดก่อน: เฉพาะ QUEUED หรือ RETRY_WAIT ที่ NextRunAt ผ่านแล้ว
+ * และเอกสารต้องไม่ CANCELLED (กันซ้ำอีกชั้น เผื่อมีงานที่ยังไม่ถูกยกเลิก)
+ * BE-5 จะเพิ่มการ lock (UPDLOCK, READPAST) ตอนหยิบงานจริง
+ */
+export async function listPickableJobs(q: Queryable, limit = 10): Promise<PickableJobRow[]> {
+  const r = await q.request().input('limit', sql.Int, limit).query<PickableJobRow>(`
+SELECT TOP (@limit) j.JobId, j.JobNo, j.JobType, j.[Status], j.Attempts, j.DocumentId, d.DocumentNo
+FROM dbo.ProcessingQueue j
+JOIN dbo.Documents d ON d.DocumentId = j.DocumentId
+WHERE j.[Status] IN (${PICKABLE_JOB_STATUSES.map((s) => `'${s}'`).join(', ')}) AND j.NextRunAt <= SYSUTCDATETIME()
+  AND d.[Status] <> 'CANCELLED'
+ORDER BY j.NextRunAt, j.JobId`);
+  return r.recordset;
 }

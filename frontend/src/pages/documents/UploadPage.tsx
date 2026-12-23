@@ -23,11 +23,12 @@ const UploadPage = () => {
   const maxMb = settings?.document.maxFileSizeMb ?? 20;
   const [uploaded, setUploaded] = useState<PoDocument[]>([]);
 
-  /** ซ้ำกับเอกสารที่ยังมีผล = ห้ามอัปโหลด, ซ้ำเฉพาะกับเอกสารที่ถูก Reject = เตือนแล้วอัปโหลดต่อได้ (Backend ตรวจซ้ำอีกครั้ง) */
+  /** ซ้ำกับเอกสารที่ยังมีผล = ห้ามอัปโหลด, ซ้ำเฉพาะกับเอกสารที่ถูก Reject หรือยกเลิกแล้ว = เตือนแล้วอัปโหลดต่อได้ (Backend ตรวจซ้ำอีกครั้ง) */
   const checkDuplicate = async (sha: string): Promise<DuplicateCheckResult> => {
     const doc = await documentService.findBySha256(sha);
     if (!doc) return undefined;
     if (doc.status === 'REJECTED') return { warning: `ไฟล์นี้เคยอัปโหลดเป็น ${doc.id} ซึ่งถูก Reject แล้ว อัปโหลดซ้ำได้` };
+    if (doc.status === 'CANCELLED') return { warning: `ไฟล์นี้เคยอัปโหลดเป็น ${doc.id} ซึ่งถูกยกเลิกแล้ว อัปโหลดซ้ำได้` };
     return `ไฟล์นี้มีอยู่ในระบบแล้ว (${doc.id} · ${doc.status})`;
   };
 

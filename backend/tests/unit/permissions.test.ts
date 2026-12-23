@@ -20,6 +20,11 @@ describe('permissions', () => {
     }
   });
 
+  it('ยกเลิกเอกสาร: Sales และ Admin เท่านั้น, ยกเลิกของทุกคนได้เฉพาะ Admin', () => {
+    expect(ROLES.filter((r) => hasPermission(r, 'documents.cancel'))).toEqual(['SALES', 'ADMIN']);
+    expect(ROLES.filter((r) => hasPermission(r, 'documents.cancelAny'))).toEqual(['ADMIN']);
+  });
+
   it('ทุก permission มีอย่างน้อย 1 role และใช้ role ที่มีจริง', () => {
     for (const [p, roles] of Object.entries(PERMISSIONS)) {
       expect(roles.length, p).toBeGreaterThan(0);

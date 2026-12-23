@@ -18,6 +18,7 @@ export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   RETRY: 'สั่งประมวลผลใหม่',
   USER: 'จัดการผู้ใช้งาน',
   SETTINGS: 'เปลี่ยนการตั้งค่า',
+  CANCEL: 'ยกเลิกเอกสาร',
 };
 
 /** สีผลลัพธ์: color สำหรับ Timeline, tag สำหรับ antd Tag */

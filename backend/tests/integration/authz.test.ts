@@ -26,6 +26,8 @@ const PROTECTED: [string, string][] = [
   ['get', '/api/documents/DOC-2026-0001'],
   ['get', '/api/documents/DOC-2026-0001/file'],
   ['post', '/api/documents/DOC-2026-0001/retry'],
+  // BE-4.1
+  ['post', '/api/documents/DOC-2026-0001/cancel'],
 ];
 
 describe('ไม่มี session (ไม่แตะ Database)', () => {

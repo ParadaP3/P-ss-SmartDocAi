@@ -1,6 +1,7 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
 import { changePasswordBody, loginBody } from '../validators/auth.validators.js';
+import { cancelBody } from '../validators/document.validators.js';
 import { userBody, userStatusBody } from '../validators/user.validators.js';
 
 const apiError = z
@@ -86,9 +87,9 @@ export function buildOpenApiDocument() {
     sortField: z.string().optional().meta({ description: 'id, fileName, customerPo, customerName, fileSize, uploadedBy, uploadedAt, processingTimeSec, status' }),
     sortOrder: z.enum(['asc', 'desc']).optional(),
   });
-  registry.registerPath({ method: 'get', path: '/api/documents', tags: ['Documents'], summary: 'รายการเอกสาร (ทุก role)', ...secured, request: { query: listQuery }, responses: { 200: ok('Paginated<PoDocument>'), 400: errors[400], 401: errors[401] } });
+  registry.registerPath({ method: 'get', path: '/api/documents', tags: ['Documents'], summary: 'รายการเอกสาร (ทุก role) ไม่ระบุ status = ซ่อน CANCELLED', ...secured, request: { query: listQuery }, responses: { 200: ok('Paginated<PoDocument>'), 400: errors[400], 401: errors[401] } });
   registry.registerPath({
-    method: 'get', path: '/api/documents/by-hash', tags: ['Documents'], summary: 'หาไฟล์ซ้ำ (Sales, Reviewer, Admin) เอกสารที่ยังมีผลก่อน ถ้าไม่มีคืน REJECTED ล่าสุด', ...secured,
+    method: 'get', path: '/api/documents/by-hash', tags: ['Documents'], summary: 'หาไฟล์ซ้ำ (Sales, Reviewer, Admin) เอกสารที่ยังมีผลก่อน ถ้าไม่มีคืน REJECTED หรือ CANCELLED ล่าสุด', ...secured,
     request: { query: z.object({ sha256: z.string().meta({ description: 'hex 64 ตัว' }) }) },
     responses: { 200: ok('PoDocument | { id, status } (เอกสารของผู้อื่นที่ไม่มีสิทธิ์เห็น) | null'), 400: errors[400], 403: errors[403] },
   });
@@ -96,7 +97,7 @@ export function buildOpenApiDocument() {
     method: 'post', path: '/api/documents', tags: ['Documents'], summary: 'อัปโหลดไฟล์ PDF/JPG/PNG ไม่เกิน 20 MB เก็บใน SQL Server สถานะ QUEUED', ...secured,
     request: { body: { content: { 'multipart/form-data': { schema: z.object({ file: z.string().meta({ format: 'binary' }), sha256: z.string().optional().meta({ description: 'ไม่ใช้ Server คำนวณเอง' }) }) } } } },
     responses: {
-      201: ok('PoDocument (message = คำเตือนเมื่อซ้ำกับเอกสารที่ถูก Reject)'),
+      201: ok('PoDocument (message = คำเตือนเมื่อซ้ำกับเอกสารที่ถูก Reject หรือยกเลิกแล้ว)'),
       400: { description: 'ไม่มีไฟล์ ไฟล์ว่าง หรือ multipart ผิด', ...json(apiError) },
       403: errors[403],
       409: { description: 'ไฟล์ซ้ำกับเอกสารที่ยังมีผล', ...json(apiError) },
@@ -113,6 +114,18 @@ export function buildOpenApiDocument() {
   registry.registerPath({
     method: 'post', path: '/api/documents/{id}/retry', tags: ['Documents'], summary: 'Retry เอกสารสถานะ ERROR, RETRY_WAIT, NEED_MAPPING', ...secured,
     request: { params: docParam }, responses: { 200: ok('PoDocument'), 403: errors[403], 404: notFound, 409: { description: 'สถานะไม่อนุญาต, POSTING_UNKNOWN หรือ retry ครบแล้ว', ...json(apiError) } },
+  });
+  registry.registerPath({
+    method: 'post', path: '/api/documents/{id}/cancel', tags: ['Documents'],
+    summary: 'ยกเลิกเอกสาร (Sales: ของตัวเองที่ QUEUED, Admin: ทุกเอกสารที่ยังไม่อนุมัติและยังไม่ส่ง SAP) ไม่ลบแถวหรือไฟล์ บันทึก Audit CANCEL', ...secured,
+    request: { params: docParam, body: json(cancelBody) },
+    responses: {
+      200: ok('PoDocument สถานะ CANCELLED'),
+      400: { description: 'ไม่มีเหตุผล หรือยาวเกิน 500 ตัวอักษร', ...json(apiError) },
+      403: { description: 'Reviewer และ Approver ยกเลิกไม่ได้', ...json(apiError) },
+      404: notFound,
+      409: { description: 'สถานะไม่อนุญาต (อนุมัติแล้ว ส่ง SAP แล้ว ยกเลิกแล้ว หรือ Sales ยกเลิกที่ไม่ใช่ QUEUED)', ...json(apiError) },
+    },
   });
   registry.registerPath({ method: 'get', path: '/api/customers', tags: ['Master Data'], summary: 'รายชื่อลูกค้า (คืน [] จนถึง BE-7)', ...secured, responses: { 200: ok('Customer[]'), 401: errors[401] } });
 

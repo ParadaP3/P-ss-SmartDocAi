@@ -1,6 +1,6 @@
 # CHECKLIST
 
-อัปเดตล่าสุด: 2026-12-22 (BE-4 รัน migration 0006 แล้ว test + ตรวจ API จริงผ่าน commit แล้ว รอผู้ใช้ลองอัปโหลดบนหน้าเว็บ)
+อัปเดตล่าสุด: 2026-12-23 (BE-4.1 รัน migration 0007 แล้ว test 149/149 + ตรวจ API จริง 46/46 ผ่าน commit แล้ว รอผู้ใช้ลองยกเลิกบนหน้าเว็บ)
 ที่มา: `PROJECT_CONTEXT.md` ข้อ 15–16, `BACKEND_PHASES.md`, `PROGRESS.md`, `backend/docs/ARCHITECTURE.md` ข้อ 8–9 และผลตรวจจริงล่าสุด
 
 | สถานะ | ความหมาย |
@@ -11,11 +11,11 @@
 
 ส่วนที่ไม่มีชุด test อัตโนมัติ (Frontend) ผลตรวจจะเขียนไว้ตรง ๆ ว่า "ไม่มี test อัตโนมัติ" งานเขียน test อยู่ใน BE-11
 
-## ผลตรวจล่าสุด (2026-12-22 BE-4 หลังรัน migration 0006)
+## ผลตรวจล่าสุด (2026-12-23 BE-4.1 หลังรัน migration 0007)
 
 | ส่วน | Type check | Build | Test |
 |---|---|---|---|
-| Backend | `npm run typecheck` ผ่าน | `npm run build` ผ่าน | `npm test` 131/131 ผ่าน ไม่มีข้าม (DB test ของ BE-4 12 ข้อ และของ BE-3 13 ข้อ รันกับ `PASS_AI_SO_DEV` จริง) ตรวจกับ API จริง 13/13 ผ่าน |
+| Backend | `npm run typecheck` ผ่าน | `npm run build` ผ่าน | `npm test` 149/149 ผ่าน ไม่มีข้าม (รันจาก `C:\` ตัวใหญ่, DB test เอกสาร 20 ข้อ และของ BE-3 13 ข้อ รันกับ `PASS_AI_SO_DEV` จริง) ตรวจกับ API จริง 46/46 ผ่าน |
 | Frontend | `tsc -b` ผ่าน | `vite build` ผ่าน | ไม่มี test อัตโนมัติ |
 
 ## งาน
@@ -33,10 +33,12 @@
 | BE-3 Authentication + RBAC + User Management | ✅ | typecheck + build + test 72/72 ผ่าน, ตรวจกับ API จริงผ่าน 20/20 ข้อ, seed ซ้ำไม่สร้างผู้ใช้ซ้ำและไม่ทับรหัสที่เปลี่ยนแล้ว | `7b0ec60` | migration 0005, ผลใน `ARCHITECTURE.md` ข้อ 8.1 ส่วน Frontend ที่ต่อ API จริงตรวจแค่ tsc + build ดูแถวถัดไป |
 | ผู้ใช้ลอง login เองบนหน้าเว็บ (ไม่ใช้ mock) | ✅ | ผู้ใช้ลอง login เองบนหน้าเว็บ ทั้ง 4 role เห็นหน้าจอตามสิทธิ์ (แจ้งเมื่อ 2026-12-22) | `7b0ec60` | ตรวจด้วยมือโดยผู้ใช้ ไม่มี test อัตโนมัติของ Frontend |
 | โลโก้ P@ss-SmartDocAI มุมซ้ายบน sidebar ทุกหน้า (ขยายราว 1.3 เท่าตามที่ขอ) | ⏳ | tsc + build ผ่าน, ถ่ายภาพหน้าทดสอบ (กาง/ยุบ sidebar) ตรงตามที่ตั้งใจ ยังไม่ได้ดูในแอปจริง | — | รอผู้ใช้ดูบนหน้าเว็บและสั่ง commit ไฟล์ `frontend/src/layouts/Sidebar.tsx`, `frontend/src/styles/global.css` |
-| Push commit ขึ้น GitHub | ⏳ | — | `3f65976`, `20c26c3`, `7b0ec60`, `822ad88`, BE-4 | รอผู้ใช้สั่ง: `main` นำหน้า `origin/main` 5 commit (push แล้ว Pages จะ deploy ใหม่) |
-| BE-4 Upload + เก็บไฟล์ใน SQL + Documents API + เชื่อม UI | ✅ | migration 0006 รันกับ `PASS_AI_SO_DEV` แล้ว (ผู้ใช้อนุมัติ), typecheck + build ผ่าน, `npm test` 131/131 ไม่มีข้าม (DB test BE-4 12 ข้อ รวม test ใหม่: by-hash และ 409 ของเอกสารคนอื่นมีแค่เลขเอกสาร + สถานะ), ตรวจกับ API จริง 13/13 ผ่าน (Sales ขอเอกสาร/ไฟล์ของคนอื่น = 404, ไฟล์ 1.5 MB โหลดกลับมา SHA256 ตรง), frontend tsc + build ผ่าน | (commit นี้) | ผลใน `ARCHITECTURE.md` ข้อ 8.2 ส่วนหน้าเว็บจริงดูแถวถัดไป |
-| ผู้ใช้ลองอัปโหลดบนหน้าเว็บ | ⏳ | — | — | รอผู้ใช้ลองอัปโหลด เปิดไฟล์ ไฟล์ซ้ำ และสิทธิ์ Sales บนหน้าเว็บจริง (ไม่ใช้ mock) แล้วแจ้งผล ตรวจด้วยมือ ไม่มี test อัตโนมัติของ Frontend |
-| BE-5 Processing Queue + Worker + PDF Extraction + Mock AI | ⏳ | — | — | ยังไม่เริ่ม ต้องรอ BE-4 |
+| Push commit ขึ้น GitHub | ⏳ | — | `3f65976`, `20c26c3`, `7b0ec60`, `822ad88`, `5b027cc` | รอผู้ใช้สั่ง: `main` นำหน้า `origin/main` 5 commit (push แล้ว Pages จะ deploy ใหม่) |
+| BE-4 Upload + เก็บไฟล์ใน SQL + Documents API + เชื่อม UI | ✅ | migration 0006 รันกับ `PASS_AI_SO_DEV` แล้ว (ผู้ใช้อนุมัติ), typecheck + build ผ่าน, `npm test` 131/131 ไม่มีข้าม (DB test BE-4 12 ข้อ รวม test ใหม่: by-hash และ 409 ของเอกสารคนอื่นมีแค่เลขเอกสาร + สถานะ), ตรวจกับ API จริง 13/13 ผ่าน (Sales ขอเอกสาร/ไฟล์ของคนอื่น = 404, ไฟล์ 1.5 MB โหลดกลับมา SHA256 ตรง), frontend tsc + build ผ่าน | `5b027cc` | ผลใน `ARCHITECTURE.md` ข้อ 8.2 ส่วนหน้าเว็บจริงดูแถวถัดไป |
+| ผู้ใช้ลองอัปโหลดบนหน้าเว็บ | ✅ | ผู้ใช้ลองบนหน้าเว็บจริง (ไม่ใช้ mock) ผ่านครบ 8 ข้อ (แจ้งเมื่อ 2026-12-23) | `5b027cc` | ตรวจด้วยมือโดยผู้ใช้ ไม่มี test อัตโนมัติของ Frontend |
+| BE-4.1 ยกเลิกเอกสาร (CANCELLED) | ✅ | migration 0007 รันกับ `PASS_AI_SO_DEV` แล้ว (ผู้ใช้อนุมัติ), typecheck + build ผ่าน, `npm test` 149/149 ไม่มีข้าม (DB test เอกสาร 20 ข้อรันจริง รวม 8 ข้อของ BE-4.1), ตรวจกับ API จริงทุก role 46/46 ผ่าน (ยกเลิกแล้วอัปโหลดไฟล์เดิมซ้ำได้ แถวและไฟล์เดิมยังอยู่ SHA256 ตรง), frontend tsc + build ผ่าน | (commit นี้) | ผลใน `ARCHITECTURE.md` ข้อ 8.3 Admin ยกเลิก `PENDING_APPROVAL` ได้ (ผู้ใช้ตัดสิน) BE-9 ต้องยกเลิกคำขออนุมัติไปด้วย หน้าเว็บดูแถวถัดไป |
+| ผู้ใช้ลองยกเลิกเอกสารบนหน้าเว็บ | ⏳ | — | — | รอผู้ใช้ลองบนหน้าเว็บจริง: ปุ่มยกเลิก + เหตุผล, ซ่อนจากรายการปกติ/กรอง CANCELLED, อัปโหลดไฟล์เดิมซ้ำ, Reviewer/Approver ไม่เห็นปุ่ม และลองโหมด mock (ยังไม่ได้ลองในเบราว์เซอร์) ตรวจด้วยมือ ไม่มี test อัตโนมัติของ Frontend |
+| BE-5 Processing Queue + Worker + PDF Extraction + Mock AI | ⏳ | — | — | ยังไม่เริ่ม ทำต่อจาก BE-4.1 |
 | BE-6 Claude API (อ่านเอกสารจริง) | ⏳ | — | — | ยังไม่เริ่ม รอข้อ D3: API key, งบต่อเดือน, ผลพิจารณา PDPA |
 | BE-7 SAP Master Data + Customer/Item Mapping | ⏳ | — | — | ยังไม่เริ่ม รอข้อ D2: Service Layer URL, Company DB ทดสอบ, user integration (ใช้ Mock SAP ไปก่อนได้) |
 | BE-8 Business Validation + SO Review API | ⏳ | — | — | ยังไม่เริ่ม รอข้อ D6: กรอก `backend/docs/BUSINESS_RULES.md` |
@@ -48,7 +50,7 @@
 
 | # | เรื่อง | รายละเอียด | ทำเมื่อ |
 |---|---|---|---|
-| OC-1 | Vitest ล้มทุกไฟล์พร้อมกันเป็นบางช่วง (OI-1) | `TypeError: Cannot read properties of undefined (reading 'config')` ที่ `describe(...)` เป็นปัญหาใน Vitest 5.1.2 ยัง reproduce ตามสั่งไม่ได้ เจอแล้วรันใหม่ และอย่ารัน `npm test` ซ้อนกับ run อื่น 2026-12-22 ล้ม 2 รอบติดโดยไม่มี run ซ้อน แก้ได้ด้วย `npx vitest run --no-cache` (สงสัย cache ใน `node_modules/.vitest-cache`) รายละเอียดใน `ARCHITECTURE.md` ข้อ 8.1 | อัปเกรด Vitest หรือก่อน BE-11 |
+| OC-1 | Vitest ล้มทุกไฟล์พร้อมกันเป็นบางช่วง (OI-1) | `TypeError: Cannot read properties of undefined (reading 'config')` ที่ `describe(...)` เป็นปัญหาใน Vitest 5.1.2 ยัง reproduce ตามสั่งไม่ได้ เจอแล้วรันใหม่ และอย่ารัน `npm test` ซ้อนกับ run อื่น 2026-12-22 ล้ม 2 รอบติดโดยไม่มี run ซ้อน แก้ได้ด้วย `npx vitest run --no-cache` (สงสัย cache ใน `node_modules/.vitest-cache`) **2026-12-23 พบสาเหตุ:** ล้มทุกครั้งเมื่อ current directory ขึ้นต้นด้วยอักษรไดรฟ์ตัวเล็ก (`c:\Web\...`) และผ่านทุกครั้งเมื่อเป็น `C:\Web\...` (ทดสอบไฟล์เดียวกันสลับกัน) Vitest โหลดตัวเองสองชุดเพราะ path ไม่ตรงกัน วิธีเลี่ยง: `cd C:\Web\pass-mcp-server\backend` (ตัวใหญ่) ก่อนรัน `npm test` รายละเอียดใน `ARCHITECTURE.md` ข้อ 8.1 | อัปเกรด Vitest หรือก่อน BE-11 (ทางแก้ถาวร: ให้ script บังคับ cwd เป็นตัวใหญ่) |
 | OC-2 | Rate limit login เก็บในหน่วยความจำ (OI-2) | restart แล้วตัวนับหาย ใช้หลาย instance ไม่ได้ | BE-11 ถ้า deploy หลาย instance |
 | OC-3 | แยก account migration กับแอป | Dev ใช้ `pass_ai_dev` (db_owner) ทั้งสองงาน Production ห้ามทำแบบนี้ (`ARCHITECTURE.md` ข้อ 9.1) | BE-11 |
 | OC-4 | ให้ระบบเชื่อ certificate ของ SQL Server จริง | Dev ตั้ง `DB_TRUST_SERVER_CERTIFICATE=true` (`ARCHITECTURE.md` ข้อ 9.2) | BE-11 |

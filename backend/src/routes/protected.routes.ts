@@ -44,6 +44,8 @@ export function protectedRoutes(s: ProtectedServices): Router {
   router.get('/documents/:id', authorize('documents.view'), docs.get);
   router.get('/documents/:id/file', authorize('documents.view'), docs.file);
   router.post('/documents/:id/retry', authorize('documents.upload'), docs.retry);
+  // ยกเลิก: Reviewer/Approver = 403 ที่นี่, Sales ของคนอื่น = 404 และสถานะตรวจใน DocumentService.cancel
+  router.post('/documents/:id/cancel', authorize('documents.cancel'), docs.cancel);
 
   router.get('/users', authorize('users.manage'), users.list);
   router.post('/users', authorize('users.manage'), users.create);

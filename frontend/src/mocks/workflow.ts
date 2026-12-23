@@ -407,10 +407,25 @@ export const refreshMappings = (db: MockDb): string[] => {
 
 /* --------------------------------- Tick ---------------------------------- */
 
+/**
+ * ยกเลิกงานที่ค้างของเอกสาร (Backend ใช้สถานะ CANCELLED ส่วน JobStatus ของหน้าเว็บไม่มีค่านี้ จึงแสดงเป็น FAILED พร้อมเหตุผล
+ * ตาม DB_SCHEMA.md ข้อ 7) งานที่ไม่มี nextAt จะไม่ถูกตัวจำลองหยิบอีก
+ */
+export const cancelDocumentJobs = (db: MockDb, documentId: string, message: string): number => {
+  const active = db.processingJobs.filter((j) => j.documentId === documentId && ['QUEUED', 'RUNNING', 'RETRY_WAIT'].includes(j.status));
+  active.forEach((j) => failJob(j, 'FAILED', message));
+  return active.length;
+};
+
 const step = (db: MockDb, job: ProcessingJob) => {
   const doc = db.documents.find((d) => d.id === job.documentId);
   if (!doc) {
     failJob(job, 'FAILED', 'ไม่พบเอกสาร');
+    return;
+  }
+  // กันอีกชั้น: เอกสารที่ยกเลิกแล้วไม่ทำงานต่อ
+  if (doc.status === 'CANCELLED') {
+    failJob(job, 'FAILED', 'เอกสารถูกยกเลิกแล้ว');
     return;
   }
   if (job.status === 'QUEUED') {

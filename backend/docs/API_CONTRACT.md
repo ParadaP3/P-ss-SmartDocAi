@@ -1,6 +1,6 @@
 # API Contract
 
-> สถานะ: อนุมัติแล้ว 2026-12-21
+> สถานะ: อนุมัติแล้ว 2026-12-21 · เพิ่ม `POST /documents/:id/cancel` 2026-12-23 (BE-4.1)
 > ที่มา: อ่านจาก `frontend/src/services/*.service.ts` และ `frontend/src/types/*.ts` หลัง Frontend Phase 5 (commit `4c0427e`)
 > หลักการ: Backend ทำตาม path ที่ Frontend เรียกจริง ไม่ใช่ร่างใน PROJECT_CONTEXT ข้อ 9
 > รหัส `Q-..` คือเรื่องที่รอตัดสินใจ รายการเต็มอยู่ใน [ARCHITECTURE.md](ARCHITECTURE.md) ข้อ 7
@@ -40,7 +40,7 @@
 
 **Query แบบ array:** axios ส่ง `status[]=ERROR&status[]=RETRY_WAIT` ค่าเริ่มต้นของ Express 5 (`simple`) จะได้ key ชื่อ `status[]` ไม่ใช่ `status` ต้องตั้ง `app.set('query parser', 'extended')` และให้ Zod รับทั้งค่าเดียวและ array
 
-## 2. Endpoint ที่ Frontend เรียกจริง (45 endpoint)
+## 2. Endpoint ที่ Frontend เรียกจริง (46 endpoint รวม `cancel` ของ BE-4.1)
 
 ตัวย่อ role: **S** = SALES, **R** = REVIEWER, **P** = APPROVER, **A** = ADMIN
 คอลัมน์ Role คือสิทธิ์ที่เสนอ โดยอิงหน้าที่เรียก endpoint นั้นจริงใน `constants/routes.ts`
@@ -67,16 +67,23 @@ S เห็นเฉพาะเอกสารที่ตัวเองอั
 
 | Method | Path | Query / Body | Response `data` | Role | Phase |
 |---|---|---|---|---|---|
-| GET | `/documents` | `DocumentQuery`: `status[]`, `customerId`, `from`, `to`, `search`, `page`, `pageSize`, `sortField`, `sortOrder` | `Paginated<PoDocument>` | S R P A | BE-4 |
+| GET | `/documents` | `DocumentQuery`: `status[]`, `customerId`, `from`, `to`, `search`, `page`, `pageSize`, `sortField`, `sortOrder` | `Paginated<PoDocument>` ไม่ระบุ `status[]` = ไม่มีเอกสาร `CANCELLED` | S R P A | BE-4 |
 | GET | `/documents/by-hash` | `sha256` (hex 64 ตัว) | `PoDocument` หรือ `null` (HTTP 200 ไม่ใช่ 404) | S R A | BE-4 |
 | GET | `/documents/:id` | ไม่มี | `PoDocument` | S R P A | BE-4 |
 | POST | `/documents` | multipart: `file`, `sha256` (ไม่เชื่อค่า `sha256` ให้คำนวณใหม่) | `PoDocument` สถานะ `QUEUED` | S R A | BE-4 |
 | POST | `/documents/:id/retry` | ไม่มี | `PoDocument` | S R A | BE-4 |
+| POST | `/documents/:id/cancel` | `{ reason }` (1–500 ตัวอักษร) | `PoDocument` สถานะ `CANCELLED` | S A | BE-4.1 |
 
 - `by-hash`: ถ้าไฟล์ซ้ำเป็นของผู้ใช้อื่นที่ S ไม่มีสิทธิ์เห็น ส่งเฉพาะ `id` และ `status` ซึ่งเป็นสอง field ที่หน้า Upload ใช้ ห้ามมีชื่อไฟล์ ชื่อผู้อัปโหลด ชื่อลูกค้า รหัสลูกค้า หรือเลข PO (ผู้ใช้ยืนยัน 2026-12-22)
-- ไฟล์ที่ซ้ำเฉพาะกับเอกสาร `REJECTED` อัปโหลดใหม่ได้แต่ต้องเตือน: `by-hash` คืนเอกสารที่ยังมีผลก่อน ถ้าไม่มีจึงคืนเอกสาร `REJECTED` ล่าสุด ให้หน้า Upload แสดงคำเตือนแล้วอัปโหลดต่อได้
-- `POST /documents`: ซ้ำกับเอกสารที่ไม่ใช่ `REJECTED` ตอบ 409 `DUPLICATE_FILE` ที่ `message` มีแค่ `id` และสถานะของเอกสารเดิม (กฎเดียวกับ `by-hash` ไม่มีชื่อไฟล์ ผู้อัปโหลด หรือลูกค้า) ซ้ำเฉพาะกับ `REJECTED` ตอบ 201 พร้อมคำเตือนใน `message` และบันทึก Audit `UPLOAD` ผล `WARNING` ถ้าไม่มี `file` ตอบ 400 (โค้ด Frontend มีทางที่ส่ง JSON โดยไม่มีไฟล์ แต่หน้าเว็บไม่ได้ใช้)
+- ไฟล์ที่ซ้ำเฉพาะกับเอกสาร `REJECTED` หรือ `CANCELLED` อัปโหลดใหม่ได้แต่ต้องเตือน: `by-hash` คืนเอกสารที่ยังมีผลก่อน ถ้าไม่มีจึงคืนเอกสาร `REJECTED` หรือ `CANCELLED` ล่าสุด ให้หน้า Upload แสดงคำเตือนแล้วอัปโหลดต่อได้
+- `POST /documents`: ซ้ำกับเอกสารที่ไม่ใช่ `REJECTED` หรือ `CANCELLED` ตอบ 409 `DUPLICATE_FILE` ที่ `message` มีแค่ `id` และสถานะของเอกสารเดิม (กฎเดียวกับ `by-hash` ไม่มีชื่อไฟล์ ผู้อัปโหลด หรือลูกค้า) ซ้ำเฉพาะกับ `REJECTED` หรือ `CANCELLED` ตอบ 201 พร้อมคำเตือนใน `message` และบันทึก Audit `UPLOAD` ผล `WARNING` ถ้าไม่มี `file` ตอบ 400 (โค้ด Frontend มีทางที่ส่ง JSON โดยไม่มีไฟล์ แต่หน้าเว็บไม่ได้ใช้)
 - `retry`: ใช้ได้กับ `ERROR`, `RETRY_WAIT`, `NEED_MAPPING` ถ้า ERROR มาจากการส่ง SAP ให้เฉพาะ R และ A และใช้เงื่อนไขเดียวกับ `/processing/jobs/:id/retry` เอกสาร `POSTING_UNKNOWN` ตอบ 409 เสมอ
+- `cancel` (BE-4.1, STATE_MACHINE #37): ไม่ลบเอกสารหรือไฟล์ เปลี่ยนสถานะเป็น `CANCELLED` ยกเลิกงานที่ค้างใน ProcessingQueue และบันทึก Audit `CANCEL` (ผู้ยกเลิก, เวลา, สถานะเดิม, เหตุผล) ใน transaction เดียว
+  - S: เฉพาะเอกสารของตัวเองที่ `QUEUED` เอกสารของคนอื่นตอบ 404 (`DOCUMENT_NOT_FOUND` เหมือนไม่มีเอกสาร) สถานะอื่นตอบ 409 `CANCEL_NOT_ALLOWED`
+  - A: ทุกเอกสารที่ยังไม่อนุมัติและยังไม่ส่ง SAP (`QUEUED` ถึง `PENDING_APPROVAL`, `DUPLICATE` และ `RETRY_WAIT`/`ERROR` ที่ยังไม่เคยอนุมัติ) นอกนั้นตอบ 409 `CANCEL_NOT_ALLOWED`
+  - R, P: 403 ไม่มี `reason` หรือยาวเกิน 500 ตัวอักษร: 400 ยกเลิกซ้ำ: 409 `ALREADY_CANCELLED`
+  - `PoDocument` มี field เพิ่ม `cancelReason`, `cancelledBy`, `cancelledAt` (ส่งเฉพาะเอกสาร `CANCELLED`) และ `DocumentStatus` มีค่าเพิ่ม `CANCELLED` (19 ค่า) `AuditAction` มีค่าเพิ่ม `CANCEL`
+  - หน้า Documents ซ่อน `CANCELLED` จากรายการปกติ เลือกสถานะ `CANCELLED` ในตัวกรองจึงเห็น
 
 ### SO Review
 

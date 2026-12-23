@@ -2,7 +2,7 @@ import type { RequestHandler, Response } from 'express';
 import { requestMeta, requireAuth } from '../middlewares/auth.js';
 import type { DocumentService } from '../services/document.service.js';
 import { created, ok } from '../utils/response.js';
-import { byHashQuery, documentIdParams, documentListQuery, fileQuery } from '../validators/document.validators.js';
+import { byHashQuery, cancelBody, documentIdParams, documentListQuery, fileQuery } from '../validators/document.validators.js';
 
 /** อ่านไฟล์จาก DB ครั้งละ 1 MB */
 export const FILE_CHUNK_BYTES = 1024 * 1024;
@@ -55,6 +55,12 @@ export function documentController(docs: DocumentService) {
     ok(res, await docs.retry(requireAuth(req), id, requestMeta(req)));
   };
 
+  const cancel: RequestHandler = async (req, res) => {
+    const { id } = documentIdParams.parse(req.params);
+    const { reason } = cancelBody.parse(req.body ?? {});
+    ok(res, await docs.cancel(requireAuth(req), id, reason, requestMeta(req)), 'ยกเลิกเอกสารแล้ว');
+  };
+
   /** ส่งไฟล์ต้นฉบับเป็น stream ทีละช่วง (ตรวจสิทธิ์และบันทึก Audit ใน openFile ก่อนส่ง header) */
   const file: RequestHandler = async (req, res) => {
     const { id } = documentIdParams.parse(req.params);
@@ -82,5 +88,5 @@ export function documentController(docs: DocumentService) {
     }
   };
 
-  return { list, byHash, get, upload, retry, file };
+  return { list, byHash, get, upload, retry, cancel, file };
 }

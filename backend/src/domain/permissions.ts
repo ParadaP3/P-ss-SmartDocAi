@@ -21,6 +21,13 @@ export const PERMISSIONS = {
   /** เห็นเอกสารของทุกคน (ไม่มี = เห็นเฉพาะที่ตัวเองอัปโหลด) */
   'documents.viewAll': ['REVIEWER', 'APPROVER', 'ADMIN'],
   'documents.upload': ['SALES', 'REVIEWER', 'ADMIN'],
+  /**
+   * ยกเลิกเอกสาร (BE-4.1) Reviewer และ Approver ไม่มีสิทธิ์ (403)
+   * Sales ยกเลิกได้เฉพาะของตัวเองที่ QUEUED (ของคนอื่น = 404 ผ่าน documentScope)
+   */
+  'documents.cancel': ['SALES', 'ADMIN'],
+  /** ยกเลิกเอกสารของทุกคนที่ยังไม่อนุมัติและยังไม่ส่ง SAP (ADMIN_CANCELLABLE_STATUSES) */
+  'documents.cancelAny': ['ADMIN'],
   /** หน้า Documents ใช้รายชื่อลูกค้าเป็นตัวกรอง จึงเปิดทุก role (API_CONTRACT.md ข้อ 2 Master Data) */
   'customers.view': ALL,
   'so.review': ['REVIEWER', 'ADMIN'],

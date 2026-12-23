@@ -16,7 +16,8 @@ export type DocumentStatus =
   | 'DUPLICATE'
   | 'REJECTED'
   | 'RETRY_WAIT'
-  | 'ERROR';
+  | 'ERROR'
+  | 'CANCELLED';
 
 export type FileType = 'PDF' | 'JPG' | 'JPEG' | 'PNG';
 
@@ -44,6 +45,10 @@ export interface PoDocument {
   /** เหตุผลที่ผู้อนุมัติส่งกลับแก้ไขล่าสุด */
   returnReason?: string;
   errorMessage?: string;
+  /** ยกเลิกเอกสาร (BE-4.1): เหตุผล ผู้ยกเลิก และเวลา */
+  cancelReason?: string;
+  cancelledBy?: string;
+  cancelledAt?: string;
   /** path ไฟล์ตัวอย่างใน public/ (ไม่เก็บไฟล์จริงใน LocalStorage) */
   sampleFileUrl?: string;
 }

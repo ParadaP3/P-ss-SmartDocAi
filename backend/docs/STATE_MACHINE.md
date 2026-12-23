@@ -1,6 +1,6 @@
 # Document State Machine
 
-> สถานะ: อนุมัติแล้ว 2026-12-21
+> สถานะ: อนุมัติแล้ว 2026-12-21 · เพิ่ม #37 ยกเลิกเอกสาร (`CANCELLED`) 2026-12-23 ใน BE-4.1
 > โค้ดจะอยู่ไฟล์เดียวที่ `backend/src/domain/documentStatus.ts` (BE-5) ทุก service ต้องเรียกผ่านไฟล์นี้
 > รหัส `Q-..` ดู [ARCHITECTURE.md](ARCHITECTURE.md) ข้อ 7
 
@@ -31,8 +31,10 @@ stateDiagram-v2
   POSTING --> ERROR
   POSTING_UNKNOWN --> COMPLETED
   POSTING_UNKNOWN --> ERROR
+  QUEUED --> CANCELLED : ยกเลิก (#37 จากทุกสถานะก่อนอนุมัติ)
   COMPLETED --> [*]
   REJECTED --> [*]
+  CANCELLED --> [*]
 ```
 
 แผนภาพแสดงเส้นทางหลัก ตารางข้อ 3 เป็นรายการที่ครบและใช้อ้างอิง
@@ -79,6 +81,22 @@ stateDiagram-v2
 Save Draft และ Validate ไม่เปลี่ยนสถานะ ยกเว้น #14
 เอกสารที่อยู่ `NEED_MAPPING` แล้วผู้ใช้เลือกรหัสครบและกด Submit ทันที จะผ่าน #14 → #18 ใน transaction เดียว จึงไม่มีการข้ามขั้น
 
+### ยกเลิกเอกสาร (BE-4.1)
+
+| # | From | To | ใคร/อะไร | เงื่อนไข |
+|---|---|---|---|---|
+| 37 | QUEUED | CANCELLED | S (เอกสารของตัวเองเท่านั้น) | มีเหตุผล (1–500 ตัวอักษร) เอกสารของคนอื่นตอบ 404 สถานะอื่นตอบ 409 `CANCEL_NOT_ALLOWED` |
+| 37 | QUEUED, PROCESSING, EXTRACTED, MAPPED, VALIDATED, NEED_MAPPING, PENDING_REVIEW, NEED_REVIEW, PENDING_APPROVAL, DUPLICATE, RETRY_WAIT, ERROR | CANCELLED | A | มีเหตุผล และยังไม่เคยอนุมัติ (`Documents.ApprovedAt IS NULL`) จึงไม่รวม ERROR หรือ RETRY_WAIT ของงานส่ง SAP |
+
+- R และ P ยกเลิกไม่ได้ (403 ที่ route ผ่าน permission `documents.cancel`)
+- ห้ามยกเลิก: `NEW` (เห็นไม่ได้ เปลี่ยนเป็น QUEUED ใน transaction เดียวกับการอัปโหลด), `APPROVED`, `POSTING`, `POSTING_UNKNOWN`, `COMPLETED`, `REJECTED`, `CANCELLED` (ยกเลิกซ้ำได้ 409 `ALREADY_CANCELLED`)
+- ไม่ลบแถว Documents หรือ DocumentFiles ยังเปิดดูและดาวน์โหลดไฟล์ได้ตามสิทธิ์เดิม
+- transaction เดียว: lock เอกสาร (`UPDLOCK`) → `Documents` เป็น `CANCELLED` พร้อม `CancelReason`, `CancelledBy`, `CancelledAt` → งาน `QUEUED`, `RUNNING`, `RETRY_WAIT` ใน ProcessingQueue เป็น `CANCELLED` และปล่อย lock → Audit `CANCEL` (OldValue = สถานะเดิม, Remark = เหตุผล)
+- Worker หยิบเฉพาะงาน `QUEUED`/`RETRY_WAIT` ที่เอกสารไม่ใช่ `CANCELLED` (`listPickableJobs`) worker ที่ทำงาน RUNNING อยู่ตอนถูกยกเลิกจะเปลี่ยนสถานะเอกสารต่อไม่ได้เพราะ `WHERE Status = @from` ไม่ตรง BE-5 ต้องตรวจว่างานยังเป็น `RUNNING` ก่อนบันทึกผล
+- ไฟล์ของเอกสาร `CANCELLED` อัปโหลดซ้ำได้พร้อมคำเตือน เหมือน `REJECTED`
+- ผู้ใช้ตัดสิน 2026-12-23: Admin ยกเลิก `PENDING_APPROVAL` ได้ ให้คงไว้
+- **ต้องทำต่อ:** BE-8 ตั้ง SO เป็น `CANCELLED` ใน transaction เดียวกัน, **BE-9 ต้องยกเลิกคำขออนุมัติไปด้วย**: ยกเลิก `PENDING_APPROVAL` แล้วตั้ง Approvals รอบนั้นเป็น `CANCELLED` ใน transaction เดียวกัน และตรวจว่าไม่มี PostingQueue
+
 ### อนุมัติ
 
 | # | From | To | ใคร/อะไร | เงื่อนไข |
@@ -116,7 +134,7 @@ Save Draft และ Validate ไม่เปลี่ยนสถานะ ย�
 | 36 | DUPLICATE | NEED_REVIEW | R A `POST /review/:id/reopen` | **เสนอเพิ่ม** ใช้เมื่อระบบตัดสินว่าซ้ำผิด มีเหตุผล |
 
 ปุ่ม Retry ขณะ `RETRY_WAIT` = ตั้ง `NextRunAt` เป็นตอนนี้ ไม่เปลี่ยนสถานะทันที
-**สถานะสุดท้าย:** `COMPLETED`, `REJECTED` และ `DUPLICATE` (ถ้าไม่อนุมัติ #36)
+**สถานะสุดท้าย:** `COMPLETED`, `REJECTED`, `CANCELLED` และ `DUPLICATE` (ถ้าไม่อนุมัติ #36)
 
 ## 4. กรณีปิด Approval (#19)
 
@@ -157,7 +175,7 @@ Save Draft และ Validate ไม่เปลี่ยนสถานะ ย�
 | APPROVED, POSTING, POSTING_UNKNOWN, RETRY_WAIT (ส่ง SAP) | APPROVED |
 | COMPLETED | POSTED |
 | ERROR (ส่ง SAP) | FAILED |
-| REJECTED, DUPLICATE | CANCELLED |
+| REJECTED, DUPLICATE, CANCELLED | CANCELLED |
 
 ## 7. Test ที่ต้องมี
 
@@ -167,3 +185,4 @@ Save Draft และ Validate ไม่เปลี่ยนสถานะ ย�
 - Confirm & Post ถูกปฏิเสธเมื่อ Approval เปิด และเมื่อมี Validation ERROR
 - worker ตายก่อนและหลังแถว `SENDING` ได้ผล #29 และ #28 ตามลำดับ
 - `POSTING_UNKNOWN` ถูก retry ไม่ได้จากทั้งสอง endpoint (`/documents/:id/retry` และ `/processing/jobs/:id/retry`)
+- #37: Sales ยกเลิกได้เฉพาะของตัวเองที่ QUEUED (ของคนอื่น 404), Admin ทุกสถานะในตาราง แต่ไม่ได้หลังอนุมัติ, R/P ได้ 403, ไม่มีเหตุผล 400, ล้มกลาง transaction แล้วไม่มีอะไรเปลี่ยน, worker ไม่หยิบงานของเอกสารที่ยกเลิก, อัปโหลดไฟล์เดิมซ้ำได้ (`tests/db/documents.db.test.ts`)

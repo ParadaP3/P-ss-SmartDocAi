@@ -206,7 +206,7 @@ BE-7 ใช้ SAP Test DB ได้เลยเพราะผู้ใช้�
 
 | # | เรื่อง | รายละเอียด | ทำเมื่อ |
 |---|---|---|---|
-| OI-1 | Vitest ล้มทุกไฟล์พร้อมกันเป็นบางช่วง | `TypeError: Cannot read properties of undefined (reading 'config')` ที่บรรทัด `describe(...)` ก่อน test ใด ๆ จะรัน เกิดใน Vitest 5.1.2 เอง (ไฟล์ test ได้ instance ของ `vitest` คนละตัวกับที่ runner เตรียมไว้) ไม่ใช่ test ของเรา เกิดเป็นช่วง ๆ: ตอนรัน 2 process พร้อมกันช่วงหนึ่งล้มทุกรอบ แต่ช่วงอื่นรันพร้อมกันก็ผ่าน และรันเดี่ยวผ่าน 50+ รอบ ยัง reproduce ตามสั่งไม่ได้ สันนิษฐานว่าเกี่ยวกับเครื่องมีภาระสูงหรือ Vitest หลาย process ทับกัน ระหว่างนี้: อย่ารัน `npm test` ซ้อนกับ `test:watch` หรือ run อื่น ถ้าเจอให้รันใหม่ **2026-12-22 (BE-4)**: ล้ม 2 รอบติดกันโดยไม่มี run อื่นซ้อน รันไฟล์เดียวผ่าน แล้ว `vitest run --no-cache` ผ่านทั้งหมด หลังจากนั้น `npm test` ปกติก็ผ่าน สันนิษฐานว่าเกี่ยวกับ cache ใน `node_modules/.vitest-cache` ที่ค้างจากก่อนเพิ่มไฟล์ test ใหม่ ถ้าเจออีกให้ลอง `npx vitest run --no-cache` ก่อน | ก่อน BE-11 หรือเมื่ออัปเกรด Vitest: ลองรุ่นใหม่ / `pool: 'threads'` แล้ววัดซ้ำ |
+| OI-1 | Vitest ล้มทุกไฟล์พร้อมกันเป็นบางช่วง | `TypeError: Cannot read properties of undefined (reading 'config')` ที่บรรทัด `describe(...)` ก่อน test ใด ๆ จะรัน เกิดใน Vitest 5.1.2 เอง (ไฟล์ test ได้ instance ของ `vitest` คนละตัวกับที่ runner เตรียมไว้) ไม่ใช่ test ของเรา เกิดเป็นช่วง ๆ: ตอนรัน 2 process พร้อมกันช่วงหนึ่งล้มทุกรอบ แต่ช่วงอื่นรันพร้อมกันก็ผ่าน และรันเดี่ยวผ่าน 50+ รอบ ยัง reproduce ตามสั่งไม่ได้ สันนิษฐานว่าเกี่ยวกับเครื่องมีภาระสูงหรือ Vitest หลาย process ทับกัน ระหว่างนี้: อย่ารัน `npm test` ซ้อนกับ `test:watch` หรือ run อื่น ถ้าเจอให้รันใหม่ **2026-12-22 (BE-4)**: ล้ม 2 รอบติดกันโดยไม่มี run อื่นซ้อน รันไฟล์เดียวผ่าน แล้ว `vitest run --no-cache` ผ่านทั้งหมด หลังจากนั้น `npm test` ปกติก็ผ่าน สันนิษฐานว่าเกี่ยวกับ cache ใน `node_modules/.vitest-cache` ที่ค้างจากก่อนเพิ่มไฟล์ test ใหม่ ถ้าเจออีกให้ลอง `npx vitest run --no-cache` ก่อน **2026-12-23 (BE-4.1) พบสาเหตุ:** ขึ้นกับตัวอักษรไดรฟ์ของ current directory รันไฟล์เดียวกันจาก `c:\Web\pass-mcp-server\backend` (ตัวเล็ก) ล้มทุกครั้ง แม้ใส่ `--no-cache` แต่จาก `C:\Web\...` (ตัวใหญ่) ผ่านทุกครั้ง Vitest จึงโหลดตัวเองสองชุดตาม path ที่ต่างกันแค่ตัวอักษรไดรฟ์ ช่วงที่ "บางครั้งผ่าน" คือช่วงที่ terminal เปิดด้วย `C:` วิธีเลี่ยง: `cd C:\Web\pass-mcp-server\backend` ก่อน `npm test` | ก่อน BE-11 หรือเมื่ออัปเกรด Vitest: ลองรุ่นใหม่ / `pool: 'threads'` แล้ววัดซ้ำ |
 | OI-2 | Rate limit login เก็บในหน่วยความจำ | รันหลาย instance หรือ restart แล้วตัวนับหาย | BE-11 ถ้า deploy หลาย instance |
 
 ## 8.2 BE-4 (2026-12-22 รัน migration 0006 กับ PASS_AI_SO_DEV แล้ว)
@@ -233,6 +233,18 @@ BE-7 ใช้ SAP Test DB ได้เลยเพราะผู้ใช้�
 - typecheck + build ผ่าน, `npm test` 131/131 ผ่าน ไม่มีข้าม รวม DB test ของ BE-4 12 ข้อ (11 เดิม + test ใหม่ "by-hash และ 409 ของเอกสารคนอื่นไม่มีชื่อไฟล์ ผู้อัปโหลด ชื่อลูกค้า รหัสลูกค้า เลข PO") กับ `PASS_AI_SO_DEV`, frontend build ผ่าน
 - ตรวจกับ API จริง (รัน Server แยกที่ port 3100) 13/13 ข้อผ่าน: Sales ขอ `/documents/:id`, `/file`, `/file?download=true` ของคนอื่น = 404, รายการของ Sales ไม่มีเอกสารคนอื่น, by-hash ของคนอื่นมีแค่ `id`/`status`, 409 ไม่มีชื่อไฟล์หรือผู้อัปโหลด, ไฟล์ 1.5 MB โหลดกลับมา SHA256 ตรงกับต้นฉบับ (ผ่านการอ่านทีละ 1 MB), ไฟล์ของ Sales เปิดแบบ inline SHA256 ตรง
 - ข้อมูลที่ตรวจทิ้งไว้ใน DEV: ผู้ใช้ `zz_live_sales`, `zz_live_reviewer` (ปิดใช้งานแล้ว รหัสผ่านสุ่มไม่ได้เก็บ) และเอกสาร DOC-2026-0001, DOC-2026-0002
+
+## 8.3 BE-4.1 ยกเลิกเอกสาร (2026-12-23 รัน migration 0007 กับ PASS_AI_SO_DEV แล้ว)
+
+| เรื่อง | สิ่งที่ทำ |
+|---|---|
+| Migration | `0007_document_cancel.sql`: `CANCELLED` ใน Documents และ ProcessingQueue, คอลัมน์ `CancelReason`/`CancelledBy`/`CancelledAt` + `CK_Documents_Cancel`, `UQ_Documents_Sha256` ไม่นับ `REJECTED` และ `CANCELLED`, Audit action `CANCEL` รันแล้ว 2026-12-23 (ผู้ใช้อนุมัติ) |
+| API | `POST /documents/:id/cancel` `{ reason }` permission `documents.cancel` (S, A) และ `documents.cancelAny` (A) กฎสถานะอยู่ใน `domain/documentStatus.ts` (#37) ขั้นตอนอยู่ใน `DocumentService.cancel` |
+| Worker | `listPickableJobs` หยิบเฉพาะ `QUEUED`/`RETRY_WAIT` ที่เอกสารไม่ใช่ `CANCELLED` BE-5 ต้องใช้ฟังก์ชันนี้ |
+| หน้าเว็บ | ปุ่มยกเลิก + หน้าต่างยืนยันพร้อมเหตุผลในหน้า Documents (แสดงเฉพาะ Sales และ Admin), ซ่อน `CANCELLED` จากรายการปกติ, หน้า Upload เตือนเมื่อไฟล์ซ้ำกับเอกสารที่ยกเลิก, โหมด mock ทำแบบเดียวกัน |
+| Test | `npm test` 149/149 ไม่มีข้าม (DB test เอกสาร 20 ข้อ รวม 8 ข้อของ BE-4.1 รันกับ `PASS_AI_SO_DEV`) |
+| ตรวจกับ API จริง | 46/46 ข้อผ่านกับ dev server port 3000 ผู้ใช้ทดสอบ `zz_apicheck_*` 5 คน (ทุก role) และเอกสารทดสอบ DOC-2026-0007 ถึง 0016: R/P = 403, Sales คนอื่น = 404, ไม่มีเหตุผล = 400, Sales ยกเลิก QUEUED ได้ / สถานะอื่น 409, Admin ยกเลิก PENDING_REVIEW และ PENDING_APPROVAL ได้ / APPROVED, POSTING, POSTING_UNKNOWN, COMPLETED, REJECTED และ ERROR ที่เคยอนุมัติ = 409, แถวและไฟล์อยู่ครบ (SHA256 ตรง), งานในคิว CANCELLED, Audit ครบ, อัปโหลดไฟล์เดิมซ้ำได้ (2 แถว SHA256 เดียวกัน) และครั้งต่อไป 409 |
+| เก็บกวาด | ผู้ใช้ทดสอบถูกปิดบัญชี (INACTIVE) และ logout แล้ว เอกสารทดสอบลบไม่ได้ (AuditLogs อ้างถึง) จึงเปลี่ยนทุกตัวเป็น `CANCELLED` พร้อม Audit `CANCEL` โดย `system` |
 
 ## 9. งานที่ต้องทำก่อน Production (BE-11)
 

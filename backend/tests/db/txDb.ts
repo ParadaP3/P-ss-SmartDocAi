@@ -62,6 +62,15 @@ export async function connectTestPool(
     await pool.close();
     throw new Error(`ยังไม่ได้รัน migration ${requires.migration} (${requires.table}) ให้รัน npm run migrate ก่อน`);
   }
+  // migration ที่แก้ตารางเดิม (เช่น 0007 เพิ่มคอลัมน์ใน Documents) ตรวจจากตารางไม่ได้ จึงตรวจ SchemaMigrations ด้วย
+  const applied = await pool
+    .request()
+    .input('v', sql.VarChar(20), requires.migration)
+    .query<{ n: number }>('SELECT COUNT(*) AS n FROM dbo.SchemaMigrations WHERE [Version] = @v');
+  if (!applied.recordset[0]?.n) {
+    await pool.close();
+    throw new Error(`ยังไม่ได้รัน migration ${requires.migration} ให้รัน npm run migrate ก่อน`);
+  }
   return pool;
 }
 

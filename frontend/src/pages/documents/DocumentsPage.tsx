@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
-import { App, Button, Modal, Popconfirm, Space, Tooltip, Typography } from 'antd';
+import { Alert, App, Button, Form, Input, Modal, Popconfirm, Space, Tooltip, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { Download, Eye, FileSearch, RotateCw, Upload } from 'lucide-react';
+import { Ban, Download, Eye, FileSearch, RotateCw, Upload } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { DocumentStatus, PoDocument } from '@/types';
@@ -57,6 +57,11 @@ const DocumentsPage = () => {
   const [viewing, setViewing] = useState<PoDocument | null>(null);
   /** แถวที่เปิดกล่องยืนยัน Retry อยู่ — ใช้ซ่อน tooltip ไม่ให้บังปุ่มยืนยัน */
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  /** เอกสารที่เปิดหน้าต่างยืนยันการยกเลิกอยู่ */
+  const [cancelling, setCancelling] = useState<PoDocument | null>(null);
+  const [cancelForm] = Form.useForm<{ reason: string }>();
+  /** Reviewer และ Approver ยกเลิกไม่ได้ จึงไม่แสดงปุ่ม (Backend ตอบ 403 อยู่แล้ว) */
+  const canCancel = user?.role === 'SALES' || user?.role === 'ADMIN';
   const canReview = canAccess(user?.role, 'review');
   const canUpload = canAccess(user?.role, 'upload');
 
@@ -88,6 +93,22 @@ const DocumentsPage = () => {
     },
     onError: (e) => message.error(e instanceof Error ? e.message : 'Retry ไม่สำเร็จ'),
   });
+
+  const cancel = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => documentService.cancel(id, reason),
+    onSuccess: (d) => {
+      message.success(`ยกเลิก ${d.id} แล้ว (ดูได้จากตัวกรองสถานะ CANCELLED)`);
+      setCancelling(null);
+      void queryClient.invalidateQueries({ queryKey: ['documents'] });
+    },
+    onError: (e) => message.error(e instanceof Error ? e.message : 'ยกเลิกเอกสารไม่สำเร็จ'),
+  });
+
+  const openCancel = (doc: PoDocument) => {
+    cancelForm.resetFields();
+    cancel.reset();
+    setCancelling(doc);
+  };
 
   const columns: ColumnsType<PoDocument> = [
     {
@@ -157,7 +178,7 @@ const DocumentsPage = () => {
       fixed: 'right',
       sorter: (a, b) => a.status.localeCompare(b.status),
       render: (s: DocumentStatus, r) => (
-        <Tooltip title={r.errorMessage}>
+        <Tooltip title={r.status === 'CANCELLED' ? `ยกเลิกโดย ${r.cancelledBy ?? '-'}: ${r.cancelReason ?? '-'}` : r.errorMessage}>
           <span>
             <StatusBadge status={s} />
           </span>
@@ -168,7 +189,7 @@ const DocumentsPage = () => {
       title: 'Action',
       key: 'action',
       fixed: 'right',
-      width: 150,
+      width: canCancel ? 185 : 150,
       render: (_, r) => {
         const reviewable = REVIEW_QUEUE_STATUSES.includes(r.status);
         const retryBlocked = documentService.retryBlockedReason(r);
@@ -209,6 +230,21 @@ const DocumentsPage = () => {
                 />
               </Tooltip>
             </Popconfirm>
+            {canCancel && (() => {
+              const cancelBlocked = documentService.cancelBlockedReason(r, user);
+              return (
+                <Tooltip title={cancelBlocked ?? 'ยกเลิกเอกสาร'}>
+                  <Button
+                    size="small"
+                    danger
+                    icon={<Ban size={14} />}
+                    disabled={!!cancelBlocked}
+                    onClick={() => openCancel(r)}
+                    aria-label="ยกเลิกเอกสาร"
+                  />
+                </Tooltip>
+              );
+            })()}
           </Space>
         );
       },
@@ -290,6 +326,44 @@ const DocumentsPage = () => {
           </>
         }
       />
+
+      <Modal
+        open={!!cancelling}
+        title={cancelling ? `ยกเลิกเอกสาร ${cancelling.id}` : ''}
+        okText="ยืนยันยกเลิก"
+        okButtonProps={{ danger: true, loading: cancel.isPending }}
+        cancelText="ไม่ยกเลิก"
+        cancelButtonProps={{ disabled: cancel.isPending }}
+        maskClosable={!cancel.isPending}
+        closable={!cancel.isPending}
+        onCancel={() => setCancelling(null)}
+        onOk={() => cancelForm.submit()}
+        destroyOnHidden
+      >
+        {cancelling && (
+          <>
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              message={`${cancelling.fileName} · สถานะ ${cancelling.status}`}
+              description="เอกสารจะเปลี่ยนเป็น CANCELLED และหยุดประมวลผล ระบบไม่ลบเอกสารหรือไฟล์ ยกเลิกแล้วย้อนกลับไม่ได้ แต่อัปโหลดไฟล์เดิมใหม่ได้"
+            />
+            <Form form={cancelForm} layout="vertical" onFinish={({ reason }) => cancel.mutate({ id: cancelling.id, reason: reason.trim() })}>
+              <Form.Item
+                name="reason"
+                label="เหตุผลที่ยกเลิก"
+                rules={[
+                  { required: true, whitespace: true, message: 'กรุณาระบุเหตุผลที่ยกเลิก' },
+                  { max: 500, message: 'เหตุผลต้องไม่เกิน 500 ตัวอักษร' },
+                ]}
+              >
+                <Input.TextArea rows={3} maxLength={500} showCount placeholder="เช่น อัปโหลดผิดไฟล์, ลูกค้ายกเลิกใบสั่งซื้อ" autoFocus />
+              </Form.Item>
+            </Form>
+          </>
+        )}
+      </Modal>
 
       <Modal
         open={!!viewing}

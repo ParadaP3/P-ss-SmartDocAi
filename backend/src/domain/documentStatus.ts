@@ -5,7 +5,7 @@
 export const DOCUMENT_STATUSES = [
   'NEW', 'QUEUED', 'PROCESSING', 'EXTRACTED', 'NEED_MAPPING', 'MAPPED', 'VALIDATED',
   'PENDING_REVIEW', 'NEED_REVIEW', 'PENDING_APPROVAL', 'APPROVED', 'POSTING', 'POSTING_UNKNOWN',
-  'COMPLETED', 'DUPLICATE', 'REJECTED', 'RETRY_WAIT', 'ERROR',
+  'COMPLETED', 'DUPLICATE', 'REJECTED', 'RETRY_WAIT', 'ERROR', 'CANCELLED',
 ] as const;
 
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
@@ -13,6 +13,20 @@ export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
 type Rule = readonly [no: number, from: readonly DocumentStatus[], to: readonly DocumentStatus[]];
 
 const WORKER_STEPS = ['PROCESSING', 'EXTRACTED', 'MAPPED'] as const;
+
+/**
+ * ยกเลิกได้ (#37): ยังไม่อนุมัติและยังไม่ส่งเข้า SAP
+ * ไม่มี APPROVED, POSTING, POSTING_UNKNOWN, COMPLETED และสถานะสุดท้าย REJECTED, CANCELLED
+ * NEW ไม่มีเพราะเปลี่ยนเป็น QUEUED ใน transaction เดียวกับการอัปโหลด ไม่มีใครเห็น
+ * ERROR และ RETRY_WAIT ที่มาจากการส่ง SAP (BE-10) ถูกกันด้วย Documents.ApprovedAt ใน DocumentService.cancel
+ */
+export const ADMIN_CANCELLABLE_STATUSES = [
+  'QUEUED', 'PROCESSING', 'EXTRACTED', 'MAPPED', 'VALIDATED', 'NEED_MAPPING', 'PENDING_REVIEW', 'NEED_REVIEW',
+  'PENDING_APPROVAL', 'DUPLICATE', 'RETRY_WAIT', 'ERROR',
+] as const satisfies readonly DocumentStatus[];
+
+/** Sales ยกเลิกได้เฉพาะเอกสารของตัวเองที่ยังรอคิว */
+export const SALES_CANCELLABLE_STATUSES = ['QUEUED'] as const satisfies readonly DocumentStatus[];
 
 /** [เลขข้อในตาราง, from, to] */
 const RULES: readonly Rule[] = [
@@ -52,6 +66,7 @@ const RULES: readonly Rule[] = [
   [34, ['ERROR'], ['APPROVED']],
   [35, ['ERROR'], ['NEED_REVIEW']],
   [36, ['DUPLICATE'], ['NEED_REVIEW']],
+  [37, ADMIN_CANCELLABLE_STATUSES, ['CANCELLED']],
 ];
 
 const ALLOWED = new Map<DocumentStatus, Set<DocumentStatus>>();
@@ -75,5 +90,13 @@ export function allowedTransitions(): [DocumentStatus, DocumentStatus][] {
 /** สถานะที่กด Retry จากหน้า Documents ได้ (API_CONTRACT.md ข้อ 2 Documents) */
 export const RETRYABLE_STATUSES: readonly DocumentStatus[] = ['ERROR', 'RETRY_WAIT', 'NEED_MAPPING'];
 
-/** ไฟล์ซ้ำกับเอกสารสถานะนี้ยังอัปโหลดใหม่ได้ (พร้อมคำเตือน) */
-export const REUPLOADABLE_STATUS: DocumentStatus = 'REJECTED';
+/**
+ * ไฟล์ซ้ำกับเอกสารสถานะเหล่านี้ยังอัปโหลดใหม่ได้ (พร้อมคำเตือน)
+ * ต้องตรงกับเงื่อนไขของ UQ_Documents_Sha256 (migration 0007)
+ */
+export const REUPLOADABLE_STATUSES: readonly DocumentStatus[] = ['REJECTED', 'CANCELLED'];
+
+export const isReuploadable = (s: DocumentStatus) => REUPLOADABLE_STATUSES.includes(s);
+
+/** สถานะที่ไม่แสดงในรายการเอกสารปกติ (เลือกในตัวกรองสถานะจึงเห็น) */
+export const HIDDEN_BY_DEFAULT_STATUSES: readonly DocumentStatus[] = ['CANCELLED'];

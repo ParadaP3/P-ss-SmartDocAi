@@ -58,9 +58,10 @@ export const dashboardService = {
     const db = mockStore.get();
     const from = dayjs(q.from).startOf('day');
     const to = dayjs(q.to).endOf('day');
+    // เอกสารที่ยกเลิกแล้วไม่นับใน Dashboard (เหมือนรายการเอกสารปกติ)
     const docs = db.documents.filter((d) => {
       const t = dayjs(d.uploadedAt);
-      return !t.isBefore(from) && !t.isAfter(to);
+      return d.status !== 'CANCELLED' && !t.isBefore(from) && !t.isAfter(to);
     });
 
     const summary = {

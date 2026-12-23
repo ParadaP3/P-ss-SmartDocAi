@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { escapeLike } from '../../src/repositories/document.repository.js';
-import { byHashQuery, documentIdParams, documentListQuery, fileQuery } from '../../src/validators/document.validators.js';
+import { byHashQuery, cancelBody, documentIdParams, documentListQuery, fileQuery } from '../../src/validators/document.validators.js';
 
 describe('documentListQuery (DocumentQuery)', () => {
   it('ค่าเริ่มต้น: page 1, pageSize 1000, เรียง uploadedAt ล่าสุดก่อน', () => {
@@ -69,5 +69,25 @@ describe('validators อื่นของเอกสาร', () => {
 
   it('escapeLike: % _ [ \\ ไม่เป็น wildcard', () => {
     expect(escapeLike('50%_[a]\\')).toBe('50\\%\\_\\[a]\\\\');
+  });
+});
+
+describe('cancelBody (POST /documents/:id/cancel)', () => {
+  it('ต้องมีเหตุผล: ไม่มี body, ไม่มี reason, ว่าง หรือมีแต่ช่องว่าง = error ข้อความไทย', () => {
+    for (const body of [undefined, {}, { reason: '' }, { reason: '   ' }, { reason: 123 }]) {
+      const r = cancelBody.safeParse(body);
+      expect(r.success, JSON.stringify(body)).toBe(false);
+      expect(r.error?.issues[0]?.message).toMatch(/เหตุผล/);
+    }
+  });
+
+  it('ตัดช่องว่างหัวท้าย และยาวได้ไม่เกิน 500 ตัวอักษร', () => {
+    expect(cancelBody.parse({ reason: '  อัปโหลดผิดไฟล์  ' })).toEqual({ reason: 'อัปโหลดผิดไฟล์' });
+    expect(cancelBody.parse({ reason: 'ก'.repeat(500) }).reason).toHaveLength(500);
+    expect(cancelBody.safeParse({ reason: 'ก'.repeat(501) }).success).toBe(false);
+  });
+
+  it('สถานะ CANCELLED ใช้เป็นตัวกรองรายการได้', () => {
+    expect(documentListQuery.parse({ status: ['CANCELLED'] }).statuses).toEqual(['CANCELLED']);
   });
 });
