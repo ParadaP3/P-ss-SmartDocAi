@@ -2,6 +2,7 @@ import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-ope
 import { z } from 'zod';
 import { changePasswordBody, loginBody } from '../validators/auth.validators.js';
 import { cancelBody } from '../validators/document.validators.js';
+import { jobIdParams, jobListQuery } from '../validators/processing.validators.js';
 import { userBody, userStatusBody } from '../validators/user.validators.js';
 
 const apiError = z
@@ -128,6 +129,17 @@ export function buildOpenApiDocument() {
     },
   });
   registry.registerPath({ method: 'get', path: '/api/customers', tags: ['Master Data'], summary: 'รายชื่อลูกค้า (คืน [] จนถึง BE-7)', ...secured, responses: { 200: ok('Customer[]'), 401: errors[401] } });
+  registry.registerPath({
+    method: 'get', path: '/api/processing/jobs', tags: ['Processing'],
+    summary: 'งานในคิวประมวลผล ล่าสุด 1000 งาน ไม่ระบุ documentId = Admin เท่านั้น, ระบุ documentId = ทุก role ที่เห็นเอกสารนั้น, jobType=SAP_POSTING คืน [] จนถึง BE-10', ...secured,
+    request: { query: jobListQuery },
+    responses: { 200: ok('ProcessingJobRow[]'), 400: errors[400], 403: errors[403], 404: notFound },
+  });
+  registry.registerPath({
+    method: 'post', path: '/api/processing/jobs/{id}/retry', tags: ['Processing'], summary: 'Retry งานที่ล้มเหลว (Admin) กฎเดียวกับ Retry ในหน้า Documents', ...secured,
+    request: { params: jobIdParams },
+    responses: { 200: ok('data = null'), 403: errors[403], 404: { description: 'ไม่พบงาน', ...json(apiError) }, 409: { description: 'งานไม่ได้ล้มเหลว, มีงานใหม่กว่า, เอกสารถูกยกเลิก หรือ retry ครบแล้ว', ...json(apiError) } },
+  });
 
   return new OpenApiGeneratorV31(registry.definitions).generateDocument({
     openapi: '3.1.0',

@@ -59,9 +59,25 @@ export const envSchema = z
 
     /** เปิด Swagger UI ที่ /api/docs (ใช้ได้เฉพาะเมื่อ NODE_ENV ไม่ใช่ production) */
     SWAGGER_ENABLED: booleanString.optional(),
+
+    /** ตัวอ่านเอกสาร BE-5 มีเฉพาะ mock (claude เพิ่มใน BE-6) */
+    AI_PROVIDER: z.enum(['mock'], { error: 'BE-5 รองรับเฉพาะ mock' }).default('mock'),
+    /** worker ไม่มีงานแล้วรอกี่ ms ก่อนถามใหม่ */
+    WORKER_POLL_INTERVAL_MS: z.coerce.number().int().min(500).max(600_000).default(5000),
+    /** อายุ lock ของงาน (วินาที) worker ต่ออายุทุก 1/3 ของค่านี้ worker ตายแล้วงานจะถูกกู้หลังหมดอายุ */
+    WORKER_LEASE_SECONDS: z.coerce.number().int().min(10).max(3600).default(60),
+    /** เวลาสูงสุดต่องาน (วินาที) เกินแล้วถือเป็น error ชั่วคราวและ retry */
+    WORKER_JOB_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(3600).default(300),
+    /** PDF ที่มีตัวอักษร (ไม่นับช่องว่าง) น้อยกว่านี้ถือว่าเป็นภาพสแกน */
+    PDF_MIN_TEXT_CHARS: z.coerce.number().int().min(1).max(10_000).default(50),
+    /** จำลองเวลาที่ Mock AI ใช้ (ms) ไว้ลองปิด worker กลางงาน ห้ามตั้งใน production */
+    MOCK_AI_DELAY_MS: z.coerce.number().int().min(0).max(120_000).default(0),
   })
   .superRefine((cfg, ctx) => {
     if (cfg.NODE_ENV !== 'production') return;
+    if (cfg.MOCK_AI_DELAY_MS > 0) {
+      ctx.addIssue({ code: 'custom', path: ['MOCK_AI_DELAY_MS'], message: 'production ห้ามตั้ง' });
+    }
     if (!cfg.DB_ENCRYPT) {
       ctx.addIssue({ code: 'custom', path: ['DB_ENCRYPT'], message: 'production ต้องเป็น true' });
     }

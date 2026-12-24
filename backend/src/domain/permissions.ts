@@ -33,7 +33,11 @@ export const PERMISSIONS = {
   'so.review': ['REVIEWER', 'ADMIN'],
   'so.approve': ['APPROVER'],
   'mapping.manage': ['REVIEWER', 'ADMIN'],
-  'processing.view': ['REVIEWER', 'ADMIN'],
+  /**
+   * หน้า Processing Monitor: ดูทุกงานและ Retry งาน เฉพาะ Admin (ผู้ใช้ตัดสิน 2026-12-24 ตาม BACKEND_PHASES BE-5)
+   * ปุ่ม Retry ในหน้า Documents ใช้ documents.upload ตามเดิม
+   */
+  'processing.view': ['ADMIN'],
   'audit.view': ['APPROVER', 'ADMIN'],
 } as const satisfies Record<string, readonly Role[]>;
 

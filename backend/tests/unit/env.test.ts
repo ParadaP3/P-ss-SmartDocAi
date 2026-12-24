@@ -67,4 +67,12 @@ describe('config validation', () => {
     expect(keys).toEqual(expect.arrayContaining(['DB_TRUST_SERVER_CERTIFICATE', 'DB_ENCRYPT', 'SWAGGER_ENABLED']));
     expect(parseEnv({ ...validEnv, NODE_ENV: 'production' }).SWAGGER_ENABLED).toBe(false);
   });
+
+  it('worker (BE-5): ค่าเริ่มต้น, AI_PROVIDER มีแค่ mock, production ห้ามตั้ง MOCK_AI_DELAY_MS', () => {
+    expect(parseEnv(validEnv)).toMatchObject({
+      AI_PROVIDER: 'mock', WORKER_POLL_INTERVAL_MS: 5000, WORKER_LEASE_SECONDS: 60, WORKER_JOB_TIMEOUT_SECONDS: 300, PDF_MIN_TEXT_CHARS: 50, MOCK_AI_DELAY_MS: 0,
+    });
+    expect(errorOf({ ...validEnv, AI_PROVIDER: 'claude' }).issues.join()).toContain('AI_PROVIDER');
+    expect(errorOf({ ...validEnv, NODE_ENV: 'production', MOCK_AI_DELAY_MS: '1000' }).issues.join()).toContain('MOCK_AI_DELAY_MS');
+  });
 });

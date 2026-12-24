@@ -92,7 +92,7 @@ Save Draft และ Validate ไม่เปลี่ยนสถานะ ย�
 - ห้ามยกเลิก: `NEW` (เห็นไม่ได้ เปลี่ยนเป็น QUEUED ใน transaction เดียวกับการอัปโหลด), `APPROVED`, `POSTING`, `POSTING_UNKNOWN`, `COMPLETED`, `REJECTED`, `CANCELLED` (ยกเลิกซ้ำได้ 409 `ALREADY_CANCELLED`)
 - ไม่ลบแถว Documents หรือ DocumentFiles ยังเปิดดูและดาวน์โหลดไฟล์ได้ตามสิทธิ์เดิม
 - transaction เดียว: lock เอกสาร (`UPDLOCK`) → `Documents` เป็น `CANCELLED` พร้อม `CancelReason`, `CancelledBy`, `CancelledAt` → งาน `QUEUED`, `RUNNING`, `RETRY_WAIT` ใน ProcessingQueue เป็น `CANCELLED` และปล่อย lock → Audit `CANCEL` (OldValue = สถานะเดิม, Remark = เหตุผล)
-- Worker หยิบเฉพาะงาน `QUEUED`/`RETRY_WAIT` ที่เอกสารไม่ใช่ `CANCELLED` (`listPickableJobs`) worker ที่ทำงาน RUNNING อยู่ตอนถูกยกเลิกจะเปลี่ยนสถานะเอกสารต่อไม่ได้เพราะ `WHERE Status = @from` ไม่ตรง BE-5 ต้องตรวจว่างานยังเป็น `RUNNING` ก่อนบันทึกผล
+- Worker หยิบเฉพาะงาน `QUEUED`/`RETRY_WAIT` ที่เอกสารไม่ใช่ `CANCELLED` (`listPickableJobs`) worker ที่ทำงาน RUNNING อยู่ตอนถูกยกเลิกจะเปลี่ยนสถานะเอกสารต่อไม่ได้เพราะ `WHERE Status = @from` ไม่ตรง BE-5 (ทำแล้ว): ก่อนบันทึกผล worker lock เอกสารและงาน ตรวจว่าเอกสารไม่ CANCELLED และงานยัง `RUNNING` ของ worker ตัวเอง ใน transaction เดียวกับการเขียนผล ถ้าถูกยกเลิกจะทิ้งผลทั้งหมด (`tests/db/worker.db.test.ts`)
 - ไฟล์ของเอกสาร `CANCELLED` อัปโหลดซ้ำได้พร้อมคำเตือน เหมือน `REJECTED`
 - ผู้ใช้ตัดสิน 2026-12-23: Admin ยกเลิก `PENDING_APPROVAL` ได้ ให้คงไว้
 - **ต้องทำต่อ:** BE-8 ตั้ง SO เป็น `CANCELLED` ใน transaction เดียวกัน, **BE-9 ต้องยกเลิกคำขออนุมัติไปด้วย**: ยกเลิก `PENDING_APPROVAL` แล้วตั้ง Approvals รอบนั้นเป็น `CANCELLED` ใน transaction เดียวกัน และตรวจว่าไม่มี PostingQueue

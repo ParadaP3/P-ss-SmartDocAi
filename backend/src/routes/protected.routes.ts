@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { documentController } from '../controllers/document.controller.js';
+import { processingController } from '../controllers/processing.controller.js';
 import { userController } from '../controllers/user.controller.js';
 import { workspaceController } from '../controllers/workspace.controller.js';
 import { authenticate, authorize, noStore, requirePasswordChanged } from '../middlewares/auth.js';
@@ -7,6 +8,7 @@ import type { AuthService } from '../services/auth.service.js';
 import { uploadSingleFile } from '../middlewares/upload.js';
 import type { DashboardService } from '../services/dashboard.service.js';
 import type { DocumentService } from '../services/document.service.js';
+import type { ProcessingService } from '../services/processing.service.js';
 import type { SettingsService } from '../services/settings.service.js';
 import type { UserService } from '../services/user.service.js';
 
@@ -16,6 +18,7 @@ export interface ProtectedServices {
   settings: SettingsService;
   dashboard: DashboardService;
   documents: DocumentService;
+  processing: ProcessingService;
 }
 
 /**
@@ -26,6 +29,7 @@ export function protectedRoutes(s: ProtectedServices): Router {
   const users = userController(s.users);
   const ws = workspaceController(s.settings, s.dashboard);
   const docs = documentController(s.documents);
+  const jobs = processingController(s.processing);
   const router = Router();
   router.use(authenticate(s.auth), requirePasswordChanged);
 
@@ -46,6 +50,11 @@ export function protectedRoutes(s: ProtectedServices): Router {
   router.post('/documents/:id/retry', authorize('documents.upload'), docs.retry);
   // ยกเลิก: Reviewer/Approver = 403 ที่นี่, Sales ของคนอื่น = 404 และสถานะตรวจใน DocumentService.cancel
   router.post('/documents/:id/cancel', authorize('documents.cancel'), docs.cancel);
+
+  // Processing Monitor (BE-5): ดูทุกงานและ Retry เฉพาะ Admin (processing.view)
+  // ระบุ documentId (SO History) ใช้ได้ทุก role ที่เห็นเอกสารนั้น ตรวจใน ProcessingService.listJobs
+  router.get('/processing/jobs', authorize('documents.view'), jobs.list);
+  router.post('/processing/jobs/:id/retry', authorize('processing.view'), jobs.retry);
 
   router.get('/users', authorize('users.manage'), users.list);
   router.post('/users', authorize('users.manage'), users.create);

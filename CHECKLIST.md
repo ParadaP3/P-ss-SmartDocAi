@@ -1,6 +1,6 @@
 # CHECKLIST
 
-อัปเดตล่าสุด: 2026-12-24 (ลบชื่อระบบภายในแล้ว push ขึ้น GitHub และ Pages deploy สำเร็จ ต่อไป BE-5)
+อัปเดตล่าสุด: 2026-12-24 (BE-5 เสร็จ: migration 0008 รันแล้ว, test ครบ, worker จริงทำเอกสารค้าง 5 รายการแล้ว ยังไม่ push)
 ที่มา: `PROJECT_CONTEXT.md` ข้อ 15–16, `BACKEND_PHASES.md`, `PROGRESS.md`, `backend/docs/ARCHITECTURE.md` ข้อ 8–9 และผลตรวจจริงล่าสุด
 
 | สถานะ | ความหมาย |
@@ -11,11 +11,11 @@
 
 ส่วนที่ไม่มีชุด test อัตโนมัติ (Frontend) ผลตรวจจะเขียนไว้ตรง ๆ ว่า "ไม่มี test อัตโนมัติ" งานเขียน test อยู่ใน BE-11
 
-## ผลตรวจล่าสุด (2026-12-24 หลังเขียน commit ใหม่เพื่อลบชื่อระบบภายใน)
+## ผลตรวจล่าสุด (2026-12-24 BE-5 หลังรัน migration 0008)
 
 | ส่วน | Type check | Build | Test |
 |---|---|---|---|
-| Backend | `npm run typecheck` ผ่าน | `npm run build` ผ่าน | `npm test` 149/149 ผ่าน ไม่มีข้าม (รันจาก `C:\` ตัวใหญ่ DB test รันกับ `PASS_AI_SO_DEV` จริง) |
+| Backend | `npm run typecheck` ผ่าน | `npm run build` ผ่าน | `npm test` 184/184 ผ่าน ไม่มีข้าม (รันจาก `C:\` ตัวใหญ่ DB test รันกับ `PASS_AI_SO_DEV` จริง รวมรอบที่ worker จริงเปิดอยู่) ไม่มีข้อมูล `zz_test_` ค้าง |
 | Frontend | `tsc -b` ผ่าน | `vite build` ผ่าน | ไม่มี test อัตโนมัติ |
 
 ## งาน
@@ -38,7 +38,8 @@
 | ผู้ใช้ลองอัปโหลดบนหน้าเว็บ | ✅ | ผู้ใช้ลองบนหน้าเว็บจริง (ไม่ใช้ mock) ผ่านครบ 8 ข้อ (แจ้งเมื่อ 2026-12-23) | `d633917` | ตรวจด้วยมือโดยผู้ใช้ ไม่มี test อัตโนมัติของ Frontend |
 | BE-4.1 ยกเลิกเอกสาร (CANCELLED) | ✅ | migration 0007 รันกับ `PASS_AI_SO_DEV` แล้ว (ผู้ใช้อนุมัติ), typecheck + build ผ่าน, `npm test` 149/149 ไม่มีข้าม (DB test เอกสาร 20 ข้อรันจริง รวม 8 ข้อของ BE-4.1), ตรวจกับ API จริงทุก role 46/46 ผ่าน (ยกเลิกแล้วอัปโหลดไฟล์เดิมซ้ำได้ แถวและไฟล์เดิมยังอยู่ SHA256 ตรง), frontend tsc + build ผ่าน | `9d7a4d6` | ผลใน `ARCHITECTURE.md` ข้อ 8.3 Admin ยกเลิก `PENDING_APPROVAL` ได้ (ผู้ใช้ตัดสิน) BE-9 ต้องยกเลิกคำขออนุมัติไปด้วย หน้าเว็บดูแถวถัดไป |
 | ผู้ใช้ลองยกเลิกเอกสารบนหน้าเว็บ | ✅ | ผู้ใช้ลองยกเลิกเอกสารบนหน้าเว็บจริงแล้วผ่าน (แจ้งเมื่อ 2026-12-24) | `9d7a4d6` | ตรวจด้วยมือโดยผู้ใช้ ไม่มี test อัตโนมัติของ Frontend โหมด mock ตรวจแยกในแถว Push |
-| BE-5 Processing Queue + Worker + PDF Extraction + Mock AI | ⏳ | — | — | ยังไม่เริ่ม ทำต่อจาก BE-4.1 |
+| BE-5 Processing Queue + Worker + PDF Extraction + Mock AI | ✅ | migration 0008 รันกับ `PASS_AI_SO_DEV` แล้ว (ผู้ใช้อนุมัติ), typecheck + build ผ่าน, `npm test` 184/184 ไม่มีข้าม (DB test worker 19 ข้อ: สอง worker พร้อมกันไม่ได้งานซ้ำ, worker ตายแล้วกู้ต่อได้, ตายซ้ำจนครบแล้ว ERROR, ข้ามเอกสาร CANCELLED, ยกเลิกระหว่างประมวลผลไม่เขียนทับ, สถานะข้ามขั้นถูกปฏิเสธ), worker จริงทำเอกสาร QUEUED 5 รายการเป็น NEED_MAPPING และ CANCELLED 12 รายการไม่เปลี่ยน, ปิด worker แบบบังคับกลางงานแล้วเปิดใหม่ทำต่อได้, ตรวจ API + หน้าเว็บจริง 19/19 ผ่าน, frontend tsc + build ผ่าน | COMMIT_BE5 | ผลใน `ARCHITECTURE.md` ข้อ 8.4 Processing Monitor เฉพาะ Admin (ผู้ใช้ตัดสิน) หน้าเว็บดูแถวถัดไป |
+| ผู้ใช้ลองใช้ worker และ Processing Monitor บนหน้าเว็บ | ⏳ | — | COMMIT_BE5 | รอผู้ใช้ลองบนหน้าเว็บจริง (backend, frontend, worker เปิดค้างไว้แล้ว) |
 | BE-6 Claude API (อ่านเอกสารจริง) | ⏳ | — | — | ยังไม่เริ่ม รอข้อ D3: API key, งบต่อเดือน, ผลพิจารณา PDPA |
 | BE-7 SAP Master Data + Customer/Item Mapping | ⏳ | — | — | ยังไม่เริ่ม รอข้อ D2: Service Layer URL, Company DB ทดสอบ, user integration (ใช้ Mock SAP ไปก่อนได้) |
 | BE-8 Business Validation + SO Review API | ⏳ | — | — | ยังไม่เริ่ม รอข้อ D6: กรอก `backend/docs/BUSINESS_RULES.md` |
@@ -54,6 +55,8 @@
 | OC-2 | Rate limit login เก็บในหน่วยความจำ (OI-2) | restart แล้วตัวนับหาย ใช้หลาย instance ไม่ได้ | BE-11 ถ้า deploy หลาย instance |
 | OC-3 | แยก account migration กับแอป | Dev ใช้ `pass_ai_dev` (db_owner) ทั้งสองงาน Production ห้ามทำแบบนี้ (`ARCHITECTURE.md` ข้อ 9.1) | BE-11 |
 | OC-4 | ให้ระบบเชื่อ certificate ของ SQL Server จริง | Dev ตั้ง `DB_TRUST_SERVER_CERTIFICATE=true` (`ARCHITECTURE.md` ข้อ 9.2) | BE-11 |
-| OC-6 | Settings ที่บันทึกได้แต่ยังไม่มีผล | ภาษา, เขตเวลา, ระยะเวลา retry, อีเมล (`PROGRESS.md` ข้อ 4) | BE-9 |
+| OC-6 | Settings ที่บันทึกได้แต่ยังไม่มีผล | ภาษา, เขตเวลา, อีเมล (`PROGRESS.md` ข้อ 4) | BE-9 (ระยะเวลา retry มีผลแล้วใน BE-5 worker ใช้ `retry.retryIntervalSec`) |
 | OC-8 | `DocumentFiles` ยังอยู่บน filegroup PRIMARY | DB_SCHEMA แนะนำ filegroup แยก `FG_FILES` เพื่อ backup/ย้าย disk ได้ ต้องเพิ่มไฟล์ข้อมูลบน disk ของ Server จึงไม่ทำใน migration 0006 | BE-11 ร่วมกับผู้ดูแล SQL Server |
 | OC-9 | อัปโหลดใช้หน่วยความจำของ API | Multer memoryStorage รับไฟล์ละไม่เกิน 20 MB และหน้าเว็บส่งทุกไฟล์พร้อมกัน ปริมาณ 100 ไฟล์/วันรับได้ ถ้าใช้หลายคนพร้อมกันมากให้จำกัดจำนวนอัปโหลดพร้อมกัน | BE-11 |
+| OC-10 | งานในคิวของเอกสารที่ยกเลิกแสดงเป็น FAILED | หน้า Processing Monitor ส่ง `CANCELLED` ออกเป็น `FAILED` ตาม API_CONTRACT (Frontend ไม่มีสถานะ CANCELLED) จึงถูกนับในการ์ด Failed Jobs (ตอนนี้ 12 งาน) ปุ่ม Retry ปิดพร้อมเหตุผล "เอกสารถูกยกเลิกแล้ว" ถ้าต้องการแยกให้เพิ่มสถานะ CANCELLED ใน Frontend | เมื่อผู้ใช้ต้องการ |
+| OC-11 | DOC-2026-0001 และ 0002 อ่านเป็น SCANNED | สองไฟล์นี้เป็น PDF ทดสอบจาก BE-4 ที่ไม่มีเนื้อหาจริง `pdf-parse` อ่านไม่ได้ (InvalidPDFException) worker จึงส่งให้ Mock อ่านแบบภาพ ได้ค่า MOCK ทั้งหมด ไม่ใช่ปัญหาของระบบ | ยกเลิกเอกสารสองใบนี้ได้ตามสะดวก |

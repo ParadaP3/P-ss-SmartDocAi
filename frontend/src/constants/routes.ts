@@ -45,7 +45,7 @@ export const PAGES: PageMeta[] = [
   { key: 'salesOrders', path: PATHS.salesOrders, screen: 'SCREEN 07', title: 'Sales Order History', titleTh: 'ประวัติ Sales Order', group: 'WORKSPACE', roles: ALL },
   { key: 'customerMapping', path: PATHS.customerMapping, screen: 'SCREEN 08', title: 'Customer Mapping', titleTh: 'Mapping ลูกค้า', group: 'MASTER DATA', roles: ['REVIEWER', 'ADMIN'] },
   { key: 'itemMapping', path: PATHS.itemMapping, screen: 'SCREEN 09', title: 'Item Mapping', titleTh: 'Mapping สินค้า', group: 'MASTER DATA', roles: ['REVIEWER', 'ADMIN'] },
-  { key: 'processing', path: PATHS.processing, screen: 'SCREEN 10', title: 'Processing Monitor', titleTh: 'ติดตามการประมวลผล', group: 'ADMINISTRATION', roles: ['REVIEWER', 'ADMIN'] },
+  { key: 'processing', path: PATHS.processing, screen: 'SCREEN 10', title: 'Processing Monitor', titleTh: 'ติดตามการประมวลผล', group: 'ADMINISTRATION', roles: ['ADMIN'] },
   { key: 'auditLog', path: PATHS.auditLog, screen: 'SCREEN 11', title: 'Audit Log', titleTh: 'ประวัติการทำงาน', group: 'ADMINISTRATION', roles: ['APPROVER', 'ADMIN'] },
   { key: 'users', path: PATHS.users, screen: 'SCREEN 12', title: 'User Management', titleTh: 'จัดการผู้ใช้งาน', group: 'ADMINISTRATION', roles: ['ADMIN'] },
   { key: 'settings', path: PATHS.settings, screen: 'SCREEN 13', title: 'Settings', titleTh: 'ตั้งค่าระบบ', group: 'ADMINISTRATION', roles: ['ADMIN'] },

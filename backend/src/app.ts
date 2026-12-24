@@ -15,6 +15,7 @@ import { protectedRoutes } from './routes/protected.routes.js';
 import { AuthService } from './services/auth.service.js';
 import { DashboardService } from './services/dashboard.service.js';
 import { DocumentService } from './services/document.service.js';
+import { ProcessingService } from './services/processing.service.js';
 import { HealthService, type DbPing } from './services/health.service.js';
 import { SettingsService } from './services/settings.service.js';
 import { UserService } from './services/user.service.js';
@@ -63,12 +64,14 @@ export function createApp({ env, logger, db, pingDb }: AppDeps): Express {
 
   const auth = new AuthService(db, env, logger);
   const settings = new SettingsService(db);
+  const documents = new DocumentService(db, settings);
   const services = {
     auth,
     users: new UserService(db),
     settings,
     dashboard: new DashboardService(pingDb),
-    documents: new DocumentService(db, settings),
+    documents,
+    processing: new ProcessingService(db, settings, documents),
   };
   const loginLimiter = limiter({
     windowMinutes: env.LOGIN_RATE_LIMIT_WINDOW_MINUTES,

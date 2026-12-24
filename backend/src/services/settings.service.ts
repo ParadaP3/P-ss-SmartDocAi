@@ -76,14 +76,26 @@ export class SettingsService {
 
   /** จำนวน retry สูงสุดของงานประมวลผล (retry.maxRetryCount) */
   async maxRetryCount(): Promise<number> {
-    const row = (await this.db.run(listSettings)).find((r) => r.SettingKey === 'retry.maxRetryCount');
-    let v: unknown;
-    try {
-      v = row ? JSON.parse(row.SettingValue) : undefined;
-    } catch {
-      v = undefined;
-    }
-    return isNumber(v) && v >= 0 ? Math.floor(v) : DEFAULTS['retry.maxRetryCount'];
+    return (await this.retryPolicy()).maxRetryCount;
+  }
+
+  /**
+   * ค่า Retry Policy ที่ worker ใช้ (อ่านใหม่ทุกงาน Admin แก้แล้วมีผลกับงานถัดไป)
+   * retryIntervalSec = ระยะรอครั้งแรกของ exponential backoff (อย่างน้อย 1 วินาที)
+   */
+  async retryPolicy(): Promise<{ maxRetryCount: number; retryIntervalSec: number }> {
+    const rows = await this.db.run(listSettings);
+    const read = (key: 'retry.maxRetryCount' | 'retry.retryIntervalSec', min: number) => {
+      const row = rows.find((r) => r.SettingKey === key);
+      let v: unknown;
+      try {
+        v = row ? JSON.parse(row.SettingValue) : undefined;
+      } catch {
+        v = undefined;
+      }
+      return isNumber(v) && v >= min ? Math.floor(v) : DEFAULTS[key];
+    };
+    return { maxRetryCount: read('retry.maxRetryCount', 0), retryIntervalSec: read('retry.retryIntervalSec', 1) };
   }
 
   /**

@@ -36,7 +36,10 @@ const tasksFor = (role: Role, docs: PoDocument[]): PendingTask[] => {
   });
   const review = docs.filter((d) => inGroup(d.status, 'pendingReview')).map((d) => mk(d, 'ตรวจสอบข้อมูล Sales Order', `${PATHS.review}/${d.id}`));
   const approve = docs.filter((d) => d.status === 'PENDING_APPROVAL').map((d) => mk(d, 'อนุมัติ Sales Order', `${PATHS.approval}/${d.id}`));
-  const errors = docs.filter((d) => inGroup(d.status, 'error')).map((d) => mk(d, 'แก้ไขปัญหาการประมวลผล', PATHS.processing));
+  // Processing Monitor ใช้ได้เฉพาะ Admin, Reviewer ไปแก้ที่หน้า Documents (ปุ่ม Retry)
+  const errors = docs
+    .filter((d) => inGroup(d.status, 'error'))
+    .map((d) => mk(d, 'แก้ไขปัญหาการประมวลผล', role === 'ADMIN' ? PATHS.processing : PATHS.documents));
   switch (role) {
     case 'SALES':
       return docs

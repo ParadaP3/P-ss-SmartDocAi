@@ -167,7 +167,7 @@ BE-7 ใช้ SAP Test DB ได้เลยเพราะผู้ใช้�
 
 | รหัส | คำถาม | ข้อเสนอ | ต้องตอบก่อน |
 |---|---|---|---|
-| Q-4 | Reviewer ใช้ Processing Monitor และ Approver ดู Audit Log ได้ไหม | ได้ ตามที่ Frontend ทำไว้ (BACKEND_PHASES ระบุเฉพาะ Admin) ส่วนการยืนยันผล `POSTING_UNKNOWN` ให้ Admin คนเดียว | BE-5 |
+| Q-4 | Reviewer ใช้ Processing Monitor และ Approver ดู Audit Log ได้ไหม | **Processing Monitor: Admin เท่านั้น** (ผู้ใช้ตัดสินใหม่ 2026-12-24 ตาม BACKEND_PHASES แก้ทั้ง Backend `processing.view`, เมนูและ route guard ของ Frontend และโหมด mock) Reviewer ใช้ปุ่ม Retry ในหน้า Documents แทน ยืนยันผล `POSTING_UNKNOWN` เป็นของ Admin คนเดียว · Audit Log: Approver ดูได้ตามที่ Frontend ทำไว้ | BE-5 |
 | Q-5 | ให้แก้ค่า SAP และ AI ผ่านหน้า Settings ไหม | ไม่ให้ แสดงอย่างเดียว ค่าจริงอยู่ใน `.env` | BE-9 |
 | Q-10 | หน้าเว็บที่ใช้จริงอยู่ที่ไหน | เสิร์ฟจากเครื่องภายในเดียวกับ Backend ใช้ `base: '/'` ส่วน GitHub Pages เก็บไว้เป็น demo | BE-11 |
 | Q-11 | SAP: user เฉพาะของ PASS, CA certificate, UDF `U_PASS_IntegrationId` บน ORDR, ใช้ `/b1s/v1` หรือ `v2` | ขอ SAP Admin เตรียม ใช้ `v1` ที่ทดสอบแล้วไปก่อน | BE-7, BE-10 |
@@ -245,6 +245,27 @@ BE-7 ใช้ SAP Test DB ได้เลยเพราะผู้ใช้�
 | Test | `npm test` 149/149 ไม่มีข้าม (DB test เอกสาร 20 ข้อ รวม 8 ข้อของ BE-4.1 รันกับ `PASS_AI_SO_DEV`) |
 | ตรวจกับ API จริง | 46/46 ข้อผ่านกับ dev server port 3000 ผู้ใช้ทดสอบ `zz_apicheck_*` 5 คน (ทุก role) และเอกสารทดสอบ DOC-2026-0007 ถึง 0016: R/P = 403, Sales คนอื่น = 404, ไม่มีเหตุผล = 400, Sales ยกเลิก QUEUED ได้ / สถานะอื่น 409, Admin ยกเลิก PENDING_REVIEW และ PENDING_APPROVAL ได้ / APPROVED, POSTING, POSTING_UNKNOWN, COMPLETED, REJECTED และ ERROR ที่เคยอนุมัติ = 409, แถวและไฟล์อยู่ครบ (SHA256 ตรง), งานในคิว CANCELLED, Audit ครบ, อัปโหลดไฟล์เดิมซ้ำได้ (2 แถว SHA256 เดียวกัน) และครั้งต่อไป 409 |
 | เก็บกวาด | ผู้ใช้ทดสอบถูกปิดบัญชี (INACTIVE) และ logout แล้ว เอกสารทดสอบลบไม่ได้ (AuditLogs อ้างถึง) จึงเปลี่ยนทุกตัวเป็น `CANCELLED` พร้อม Audit `CANCEL` โดย `system` |
+
+## 8.4 BE-5 Processing Worker + PDF + Mock AI (2026-12-24 รัน migration 0008 กับ PASS_AI_SO_DEV แล้ว)
+
+| เรื่อง | สิ่งที่ทำ |
+|---|---|
+| Migration | `0008_extractions_joblogs.sql`: `DocumentExtractions` (ผลดิบ, ผลที่ผ่าน Zod, Provider, SourceKind, เวลา) และ `JobLogs` ไม่แก้ตารางเดิม รันแล้ว 2026-12-24 (ผู้ใช้อนุมัติ) วิธีย้อนกลับเขียนไว้หัวไฟล์ |
+| Worker | `npm run worker` แยก process (`src/worker.ts`, `workers/processingWorker.ts`) หยิบงานด้วย `UPDATE ... OUTPUT` บน CTE `WITH (UPDLOCK, READPAST, ROWLOCK)` นับ `Attempts` ทุกครั้งที่หยิบ, ต่ออายุ lock ทุก 1/3 ของ `WORKER_LEASE_SECONDS`, timeout ต่องาน, ไม่มีงานรอ `WORKER_POLL_INTERVAL_MS` (ไม่เรียก AI) |
+| ขั้นตอน | QUEUED/RETRY_WAIT → PROCESSING → อ่าน PDF (`pdf-parse`, ตัวอักษรน้อยกว่า `PDF_MIN_TEXT_CHARS` = SCANNED, รูป = IMAGE) → `AiExtractionProvider` → `parseExtraction()` (Zod ใน `domain/extraction.ts` ใช้ต่อใน BE-6) ผ่าน = EXTRACTED → NEED_MAPPING (ยังไม่มีระบบจับคู่จนถึง BE-7), ไม่ผ่าน = NEED_REVIEW |
+| Retry | error ชั่วคราว → RETRY_WAIT รอ `retry.retryIntervalSec × 2^(ครั้ง-1)` (เพดาน 1 วัน) จนครบ `retry.maxRetryCount` แล้ว FAILED/ERROR, error ถาวร → ERROR ทันที ข้อความ error ที่ไม่รู้จักไม่ส่งรายละเอียดภายในให้ผู้ใช้ (ข้อค้าง OC-6 เรื่อง retry interval มีผลแล้ว) |
+| กู้งานค้าง | งาน RUNNING ที่ lock หมดอายุ: ยังไม่ครบ = กลับ QUEUED (#13) และใช้ผล AI เดิมถ้ามี, ครบแล้ว = FAILED/ERROR ไม่วนไม่จบ worker ที่ช้าจนถูกกู้ไปแล้วบันทึกผลไม่ได้ (LOST_LOCK) |
+| เอกสารถูกยกเลิก | หยิบเฉพาะเอกสารที่ไม่ใช่ CANCELLED ก่อนเขียนผลทุกครั้ง lock เอกสาร → lock งาน (ลำดับเดียวกับ `DocumentService.cancel`) ตรวจ CANCELLED / RUNNING / LockedBy แล้วเขียนผลใน transaction เดียวกัน ถ้ายกเลิกแล้วทิ้งผล ไม่บันทึก DocumentExtractions เขียนเฉพาะ JobLog |
+| Mock AI | `MockAiProvider` ดึงค่าจากข้อความ PDF ด้วย regex (ไม่แต่งค่า) ไม่มีข้อความ = ค่าข้อความทุกค่ามีคำว่า MOCK ตัวเลขเป็น null, ความมั่นใจไม่เกิน 60, Provider = `MOCK` (BE-6 ค้นจาก `IX_DocumentExtractions_Provider`) ชื่อไฟล์ `mock-invalid` / `mock-error` / `mock-fatal` ใช้ลองบนเว็บ, `MOCK_AI_DELAY_MS` จำลอง AI ช้า (production ห้ามตั้ง) |
+| API | `GET /processing/jobs` (ไม่ระบุ documentId = Admin, ระบุ = ทุก role ที่เห็นเอกสาร, `SAP_POSTING` คืน [] จนถึง BE-10), `POST /processing/jobs/:id/retry` (Admin, กฎเดียวกับ Retry หน้า Documents) |
+| สิทธิ์ | ผู้ใช้ตัดสิน 2026-12-24: Processing Monitor เฉพาะ Admin (`processing.view`, Q-4) Frontend แก้ `constants/routes.ts` (เมนู + route guard + Permission Matrix), Dashboard ของ Reviewer ลิงก์งานที่ error ไปหน้า Documents, โหมด mock ตรวจสิทธิ์ใน `processing.service.ts` |
+| Test | `vitest.config.ts` แยก project `unit` กับ `db` และให้ DB test รันทีละไฟล์ (สองไฟล์ที่ถือ transaction พร้อมกันทำให้ UPDATE รอ lock จน `LOCK_TIMEOUT`) worker ใน test ใช้ scope เอกสารของตัวเองและนาฬิกาปี 9000 worker จริงจึงไม่เห็นงานของ test, test สอง worker พร้อมกัน commit จริง (ผู้ใช้ `zz_test_wk_c_*`) แล้วลบใน afterAll เสมอ |
+
+**ผลตรวจ (2026-12-24 หลังรัน migration 0008)**
+- typecheck + build ผ่าน, `npm test` 184/184 ไม่มีข้าม (รันซ้ำตอน worker จริงเปิดอยู่ก็ผ่าน และ worker จริงไม่หยิบงานของ test), ไม่มีข้อมูล `zz_test_` ค้าง, frontend build ผ่าน
+- worker จริงกับ `PASS_AI_SO_DEV`: เอกสาร QUEUED 5 รายการ (DOC-2026-0001, 0002, 0003, 0006, 0017) เป็น NEED_MAPPING ทั้งหมด เอกสาร CANCELLED 12 รายการไม่เปลี่ยนทุกค่า
+- ปิด worker แบบบังคับขณะ DOC-2026-0002 เป็น RUNNING (`MOCK_AI_DELAY_MS=20000`, lease 20 วินาที) แล้วเปิดใหม่: กู้กลับเข้าคิวและทำต่อจนเสร็จ (Attempts 2, ผลอ่าน 1 รายการ)
+- ตรวจกับ API และหน้าเว็บจริง (Chrome headless, ผู้ใช้ `zz_apicheck_*` เปิดชั่วคราวด้วยรหัสสุ่มแล้วปิดกลับ) 19/19 ผ่าน: S/R/P เรียก list และ retry ของ Monitor = 403, Reviewer ระบุ documentId = 200, Reviewer/Approver/Sales พิมพ์ URL `/admin/processing` ตรง ๆ ได้หน้า 403 และไม่เห็นเมนู, Admin เห็นหน้าและเมนู, ไม่มี JavaScript error
 
 ## 9. งานที่ต้องทำก่อน Production (BE-11)
 

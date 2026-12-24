@@ -136,7 +136,7 @@ export async function transitionDocumentStatus(
   documentId: string,
   from: DocumentStatus,
   to: DocumentStatus,
-  opts: { clearError?: boolean; cancel?: { reason: string; by: string } } = {},
+  opts: { clearError?: boolean; errorMessage?: string; cancel?: { reason: string; by: string } } = {},
 ): Promise<void> {
   if (!canTransition(from, to)) {
     throw AppError.conflict(`เปลี่ยนสถานะจาก ${from} เป็น ${to} ไม่ได้`, 'INVALID_STATUS_TRANSITION');
@@ -149,7 +149,10 @@ export async function transitionDocumentStatus(
     .input('from', sql.VarChar(20), from)
     .input('to', sql.VarChar(20), to);
   const set = ['[Status] = @to', 'UpdatedAt = SYSUTCDATETIME()'];
-  if (opts.clearError) set.push('ErrorMessage = NULL');
+  if (opts.errorMessage !== undefined) {
+    req.input('errorMessage', sql.NVarChar(1000), opts.errorMessage.slice(0, 1000));
+    set.push('ErrorMessage = @errorMessage');
+  } else if (opts.clearError) set.push('ErrorMessage = NULL');
   if (opts.cancel) {
     req.input('cancelReason', sql.NVarChar(500), opts.cancel.reason).input('cancelledBy', sql.VarChar(50), opts.cancel.by);
     set.push('CancelReason = @cancelReason', 'CancelledBy = @cancelledBy', 'CancelledAt = SYSUTCDATETIME()');
@@ -334,17 +337,20 @@ export interface PickableJobRow extends JobRow {
 }
 
 /**
- * งานที่ถึงเวลาทำ เก่าสุดก่อน: เฉพาะ QUEUED หรือ RETRY_WAIT ที่ NextRunAt ผ่านแล้ว
- * และเอกสารต้องไม่ CANCELLED (กันซ้ำอีกชั้น เผื่อมีงานที่ยังไม่ถูกยกเลิก)
- * BE-5 จะเพิ่มการ lock (UPDLOCK, READPAST) ตอนหยิบงานจริง
+ * เงื่อนไขงานที่ worker หยิบได้ ใช้ทั้ง listPickableJobs และ claimNextJob (processing.repository.ts)
+ * เฉพาะ QUEUED หรือ RETRY_WAIT ที่ NextRunAt ผ่านแล้ว และเอกสารต้องไม่ CANCELLED (กันซ้ำอีกชั้น เผื่อมีงานที่ยังไม่ถูกยกเลิก)
+ * ต้อง bind @now = เวลาของ worker
  */
-export async function listPickableJobs(q: Queryable, limit = 10): Promise<PickableJobRow[]> {
-  const r = await q.request().input('limit', sql.Int, limit).query<PickableJobRow>(`
+export const PICKABLE_JOB_WHERE = `j.[Status] IN (${PICKABLE_JOB_STATUSES.map((s) => `'${s}'`).join(', ')}) AND j.NextRunAt <= @now
+  AND EXISTS (SELECT 1 FROM dbo.Documents dx WHERE dx.DocumentId = j.DocumentId AND dx.[Status] <> 'CANCELLED')`;
+
+/** งานที่ถึงเวลาทำ เก่าสุดก่อน (อ่านอย่างเดียว ไม่ lock) worker หยิบงานจริงด้วย claimNextJob */
+export async function listPickableJobs(q: Queryable, limit = 10, now: Date = new Date()): Promise<PickableJobRow[]> {
+  const r = await q.request().input('limit', sql.Int, limit).input('now', sql.DateTime2(3), now).query<PickableJobRow>(`
 SELECT TOP (@limit) j.JobId, j.JobNo, j.JobType, j.[Status], j.Attempts, j.DocumentId, d.DocumentNo
 FROM dbo.ProcessingQueue j
 JOIN dbo.Documents d ON d.DocumentId = j.DocumentId
-WHERE j.[Status] IN (${PICKABLE_JOB_STATUSES.map((s) => `'${s}'`).join(', ')}) AND j.NextRunAt <= SYSUTCDATETIME()
-  AND d.[Status] <> 'CANCELLED'
+WHERE ${PICKABLE_JOB_WHERE}
 ORDER BY j.NextRunAt, j.JobId`);
   return r.recordset;
 }

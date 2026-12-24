@@ -3,11 +3,13 @@ import { mockStore } from '@/mocks/store';
 import { resolveUnknown, retryBlockedReason, retryJob } from '@/mocks/workflow';
 import { USE_MOCK } from './config';
 import { http, unwrap } from './http';
-import { currentUsername, delay } from './mock-utils';
+import { assertAccess, currentUsername, delay } from './mock-utils';
 
 export const processingService = {
   async listJobs(): Promise<ProcessingJobRow[]> {
     if (!USE_MOCK) return unwrap(http.get('/processing/jobs'));
+    // หน้า Processing Monitor เฉพาะ Admin (ตรงกับ Backend processing.view)
+    assertAccess('processing');
     await delay(100);
     const db = mockStore.get();
     return db.processingJobs.map((j) => ({
@@ -28,6 +30,7 @@ export const processingService = {
   /** POSTING_UNKNOWN ห้าม Retry โดยตรงจนกว่าจะตรวจสอบผลใน SAP */
   async retry(jobId: string): Promise<void> {
     if (!USE_MOCK) return unwrap(http.post(`/processing/jobs/${jobId}/retry`));
+    assertAccess('processing');
     await delay();
     mockStore.update((db) => retryJob(db, jobId, currentUsername()));
   },
@@ -35,6 +38,7 @@ export const processingService = {
   /** บันทึกผลตรวจสอบใน SAP ของงาน POSTING_UNKNOWN */
   async verifyPosting(jobId: string, foundInSap: boolean): Promise<void> {
     if (!USE_MOCK) return unwrap(http.post(`/processing/jobs/${jobId}/verify`, { foundInSap }));
+    assertAccess('processing');
     await delay();
     mockStore.update((db) => resolveUnknown(db, jobId, foundInSap, currentUsername()));
   },
