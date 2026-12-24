@@ -179,7 +179,7 @@ S เห็นเฉพาะเอกสารที่ตัวเองอั
 
 | Method | Path | เหตุผล | Response | Role | Phase |
 |---|---|---|---|---|---|
-| GET | `/documents/:id/file` | หน้าเว็บใช้ `sampleFileUrl` ของ mock จึงเปิดไฟล์จริงไม่ได้ | binary + `Content-Type`, `Content-Disposition`, `X-Content-Type-Options: nosniff` (`?download=1` = attachment) | S R P A | BE-4 |
+| GET | `/documents/:id/file` | หน้าเว็บใช้ `sampleFileUrl` ของ mock จึงเปิดไฟล์จริงไม่ได้ | binary + `Content-Type`, `Content-Disposition`, `X-Content-Type-Options: nosniff` (`?download=1` = attachment) ถ้าเนื้อไฟล์ถูกลบออกจากระบบแล้ว ตอบ 410 `FILE_DELETED` "ไฟล์ถูกลบออกจากระบบแล้ว" | S R P A | BE-4 |
 | GET | `/health` | ตรวจ API และ DB | `{ status, db }` | ไม่ต้อง login | BE-2 |
 | GET | `/auth/me` | ตรวจว่า session ยังใช้ได้และ role ล่าสุด เมื่อเปิดเว็บใหม่ | `AuthUser` | S R P A | BE-3 |
 | POST | `/auth/change-password` | ผู้ใช้ใหม่ต้องเปลี่ยนรหัสผ่านชั่วคราว | `void` | S R P A | BE-3 |

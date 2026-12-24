@@ -225,7 +225,8 @@ export class DocumentService {
   async openFile(actor: AuthContext, documentNo: string, download: boolean, meta: RequestMeta): Promise<OpenedFile> {
     const doc = await this.mustFind(actor, documentNo);
     const length = await this.db.run((q) => fileLength(q, doc.DocumentId));
-    if (length === undefined) throw AppError.notFound('ไม่พบไฟล์ของเอกสารนี้', 'FILE_NOT_FOUND');
+    // เนื้อไฟล์บันทึกใน transaction เดียวกับเอกสารเสมอ ถ้าไม่มีแปลว่าถูกลบออกภายหลัง (เช่นล้างข้อมูลทดสอบ) ตอบ 410 ไม่ใช่ 500
+    if (length === undefined) throw new AppError(410, 'FILE_DELETED', 'ไฟล์ถูกลบออกจากระบบแล้ว');
     await this.db.run((q) =>
       insertAudit(q, {
         username: actor.username,

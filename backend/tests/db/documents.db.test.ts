@@ -273,6 +273,25 @@ WHERE doc.DocumentNo = @no`);
     });
   });
 
+  it('เนื้อไฟล์ถูกลบออกจาก DocumentFiles: เปิดไฟล์ได้ 410 FILE_DELETED ไม่ใช่ 500 และไม่บันทึก DOWNLOAD', async () => {
+    await withRollback(pool!, async (db) => {
+      const { upload, as, app, users } = await setup(db);
+      const id = (await upload('sales', uniquePdf('deleted'), 'ลบแล้ว.pdf')).body.data.id as string;
+      await db.tx.request().input('no', sql.VarChar(20), id)
+        .query('DELETE f FROM dbo.DocumentFiles f JOIN dbo.Documents d ON d.DocumentId = f.DocumentId WHERE d.DocumentNo = @no');
+
+      for (const path of [`/api/documents/${id}/file`, `/api/documents/${id}/file?download=1`]) {
+        const res = await request(app).get(path).set(as('sales'));
+        expect(res.status, path).toBe(410);
+        expect(res.body.code).toBe('FILE_DELETED');
+        expect(res.body.message).toBe('ไฟล์ถูกลบออกจากระบบแล้ว');
+      }
+      // ข้อมูลเอกสารยังเปิดได้ตามปกติ
+      expect((await request(app).get(`/api/documents/${id}`).set(as('sales'))).status).toBe(200);
+      expect(await auditCount(db, users.sales.username, 'DOWNLOAD', 'SUCCESS')).toBe(0);
+    });
+  });
+
   it('ผ่าน API จริง: ไฟล์ปลอม 415, เกิน 20 MB 413, Approver อัปโหลด 403 และไม่มีอะไรถูกบันทึก', async () => {
     await withRollback(pool!, async (db) => {
       const { upload, users } = await setup(db);
