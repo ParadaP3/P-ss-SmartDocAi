@@ -529,6 +529,30 @@ describe.skipIf(!pool)('DB: Processing Monitor API (rollback ทุก test)', {
       expect((await request(app).post('/api/processing/jobs/JOB-999999999/retry').set(as('admin'))).status).toBe(404);
     });
   });
+
+  it('OC-10: งานของเอกสารที่ยกเลิกส่งเป็น CANCELLED ไม่ใช่ FAILED และไม่ใช่งานที่รออยู่', async () => {
+    await withRollback(pool!, async (db) => {
+      const { users, app, as, actor } = await setupUsers(db, true);
+      const queued = await addDoc(db.tx, users.sales.userId, 'q.pdf');
+      const failed = await addDoc(db.tx, users.sales.userId, 'po-mock-fatal.pdf');
+      await makeWorker(db, new TestClock(), [failed.id]).runOnce();
+      await new DocumentService(db, new SettingsService(db)).cancel(actor('admin'), queued.documentNo, 'ทดสอบ OC-10', META);
+
+      const res = await request(app).get('/api/processing/jobs').set(as('admin'));
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const rows = res.body.data as { id: string; status: string; jobType: string; documentStatus: string; retryBlockedReason?: string }[];
+      const c = rows.find((j) => j.id === queued.jobNo);
+      expect(c).toMatchObject({ status: 'CANCELLED', jobType: 'DOCUMENT_QUEUE', documentStatus: 'CANCELLED', retryBlockedReason: 'เอกสารถูกยกเลิกแล้ว Retry ไม่ได้' });
+      expect(rows.find((j) => j.id === failed.jobNo)?.status).toBe('FAILED');
+      // กฎแท็บของหน้า Monitor: Failed Jobs = FAILED, POSTING_UNKNOWN, RETRY_WAIT และงานที่รอ = QUEUED, RUNNING
+      const mine = rows.filter((j) => j.id === queued.jobNo || j.id === failed.jobNo);
+      expect(mine.filter((j) => ['FAILED', 'POSTING_UNKNOWN', 'RETRY_WAIT'].includes(j.status)).map((j) => j.id)).toEqual([failed.jobNo]);
+      expect(mine.filter((j) => ['QUEUED', 'RUNNING'].includes(j.status))).toEqual([]);
+
+      const own = await request(app).get('/api/processing/jobs').query({ documentId: queued.documentNo }).set(as('sales'));
+      expect(own.body.data).toMatchObject([{ id: queued.jobNo, status: 'CANCELLED' }]);
+    });
+  });
 });
 
 /* ------------------------- สอง worker พร้อมกัน (commit จริง) ------------------------- */

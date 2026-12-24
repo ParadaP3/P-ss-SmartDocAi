@@ -154,6 +154,7 @@ S เห็นเฉพาะเอกสารที่ตัวเองอั
 - **สิทธิ์ (ผู้ใช้ตัดสิน 2026-12-24):** หน้า Processing Monitor ทั้งดูทุกงาน, Retry และ Verify เป็นของ Admin เท่านั้น (permission `processing.view`) Reviewer แก้เอกสารที่ล้มเหลวด้วยปุ่ม Retry ในหน้า Documents (`POST /documents/:id/retry` สิทธิ์เดิม S R A)
 - รายการรวมงานจากสองตาราง `ProcessingQueue` (`JOB-xxxx`) และ `PostingQueue` (`PST-xxxx`) ใช้ prefix แยกว่า retry งานไหน
 - `maxRetry` อ่านจาก Settings ปัจจุบัน `retryBlockedReason` คำนวณที่ Backend ไม่ส่ง `nextAt`
+- `status` มี 7 ค่า: `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, `RETRY_WAIT`, `POSTING_UNKNOWN`, `CANCELLED` (OC-10 2026-12-24) `CANCELLED` = งานของเอกสารที่ถูกยกเลิก ส่งตรง ๆ ไม่แปลงเป็น `FAILED` อีกแล้ว `errorMessage` เป็นเหตุผล และ `retryBlockedReason` = "เอกสารถูกยกเลิกแล้ว Retry ไม่ได้" หน้า Monitor แสดงป้าย "ยกเลิกแล้ว" ไม่อยู่ในแท็บ Failed Jobs (นับเฉพาะ `FAILED`, `POSTING_UNKNOWN`, `RETRY_WAIT`) และไม่นับในตัวเลขของแท็บ Document Queue โหมด mock ทำแบบเดียวกัน
 - `verify`: Backend ต้องค้น SAP เอง ใช้ `foundInSap` เป็นคำยืนยันของผู้ใช้เท่านั้น ถ้าไม่ตรงกับผลที่ค้นได้ตอบ 409
 
 ### Administration

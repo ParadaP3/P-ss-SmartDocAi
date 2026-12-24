@@ -347,7 +347,7 @@ erDiagram
 **IX** `(Status, NextRunAt)`
 **UQ** `(DocumentId) WHERE Status IN ('QUEUED','RUNNING','RETRY_WAIT','POSTING_UNKNOWN')` งานที่ไม่รู้ผลจะกันไม่ให้สร้างงานใหม่
 Retry ใช้แถวและ IntegrationId เดิม ถ้าอนุมัติรอบใหม่จะได้ IntegrationId ใหม่ ดังนั้นการค้นใน SAP ต้องค้นทุก IntegrationId ของเอกสาร และ CardCode + NumAtCard
-`CANCELLED` ไม่มีใน `JobStatus` ของ Frontend ส่งออกไปเป็น `FAILED` พร้อมเหตุผล
+`CANCELLED` ส่งออกไปเป็น `CANCELLED` ตรง ๆ (`JobStatus` ของ Frontend มีค่านี้ตั้งแต่ OC-10 2026-12-24) หน้าเว็บแสดงป้าย "ยกเลิกแล้ว"
 
 ### JobLogs *(เพิ่ม: Processing Log ในหน้า Monitor)*
 | Column | Type | Null | หมายเหตุ |

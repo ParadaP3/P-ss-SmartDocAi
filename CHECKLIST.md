@@ -1,6 +1,6 @@
 # CHECKLIST
 
-อัปเดตล่าสุด: 2026-12-24 (BE-5 เสร็จ: migration 0008 รันแล้ว, test ครบ, worker จริงทำเอกสารค้าง 5 รายการแล้ว ยังไม่ push)
+อัปเดตล่าสุด: 2026-12-24 (ผู้ใช้ลอง BE-5 บนเว็บผ่าน, OC-10 สถานะงาน CANCELLED, สำรองฐานข้อมูล DEV แล้วรอตรวจไฟล์)
 ที่มา: `PROJECT_CONTEXT.md` ข้อ 15–16, `BACKEND_PHASES.md`, `PROGRESS.md`, `backend/docs/ARCHITECTURE.md` ข้อ 8–9 และผลตรวจจริงล่าสุด
 
 | สถานะ | ความหมาย |
@@ -11,11 +11,11 @@
 
 ส่วนที่ไม่มีชุด test อัตโนมัติ (Frontend) ผลตรวจจะเขียนไว้ตรง ๆ ว่า "ไม่มี test อัตโนมัติ" งานเขียน test อยู่ใน BE-11
 
-## ผลตรวจล่าสุด (2026-12-24 หลังล้างข้อมูลทดสอบ DOC-2026-0001 ถึง 0018)
+## ผลตรวจล่าสุด (2026-12-24 หลังทำ OC-10)
 
 | ส่วน | Type check | Build | Test |
 |---|---|---|---|
-| Backend | `npm run typecheck` ผ่าน | `npm run build` ผ่าน | `npm test` 16 ไฟล์ 185/185 ผ่าน (รันจาก `C:\` ตัวใหญ่ DB test รันกับ `PASS_AI_SO_DEV` จริง) |
+| Backend | `npm run typecheck` ผ่าน | `npm run build` ผ่าน | `npm test` 16 ไฟล์ 186/186 ผ่าน (รันจาก `C:\` ตัวใหญ่ DB test รันกับ `PASS_AI_SO_DEV` จริง) |
 | Frontend | `tsc -b` ผ่าน | `vite build` ผ่าน | ไม่มี test อัตโนมัติ |
 
 ## งาน
@@ -39,9 +39,11 @@
 | BE-4.1 ยกเลิกเอกสาร (CANCELLED) | ✅ | migration 0007 รันกับ `PASS_AI_SO_DEV` แล้ว (ผู้ใช้อนุมัติ), typecheck + build ผ่าน, `npm test` 149/149 ไม่มีข้าม (DB test เอกสาร 20 ข้อรันจริง รวม 8 ข้อของ BE-4.1), ตรวจกับ API จริงทุก role 46/46 ผ่าน (ยกเลิกแล้วอัปโหลดไฟล์เดิมซ้ำได้ แถวและไฟล์เดิมยังอยู่ SHA256 ตรง), frontend tsc + build ผ่าน | `9d7a4d6` | ผลใน `ARCHITECTURE.md` ข้อ 8.3 Admin ยกเลิก `PENDING_APPROVAL` ได้ (ผู้ใช้ตัดสิน) BE-9 ต้องยกเลิกคำขออนุมัติไปด้วย หน้าเว็บดูแถวถัดไป |
 | ผู้ใช้ลองยกเลิกเอกสารบนหน้าเว็บ | ✅ | ผู้ใช้ลองยกเลิกเอกสารบนหน้าเว็บจริงแล้วผ่าน (แจ้งเมื่อ 2026-12-24) | `9d7a4d6` | ตรวจด้วยมือโดยผู้ใช้ ไม่มี test อัตโนมัติของ Frontend โหมด mock ตรวจแยกในแถว Push |
 | BE-5 Processing Queue + Worker + PDF Extraction + Mock AI | ✅ | migration 0008 รันกับ `PASS_AI_SO_DEV` แล้ว (ผู้ใช้อนุมัติ), typecheck + build ผ่าน, `npm test` 184/184 ไม่มีข้าม (DB test worker 19 ข้อ: สอง worker พร้อมกันไม่ได้งานซ้ำ, worker ตายแล้วกู้ต่อได้, ตายซ้ำจนครบแล้ว ERROR, ข้ามเอกสาร CANCELLED, ยกเลิกระหว่างประมวลผลไม่เขียนทับ, สถานะข้ามขั้นถูกปฏิเสธ), worker จริงทำเอกสาร QUEUED 5 รายการเป็น NEED_MAPPING และ CANCELLED 12 รายการไม่เปลี่ยน, ปิด worker แบบบังคับกลางงานแล้วเปิดใหม่ทำต่อได้, ตรวจ API + หน้าเว็บจริง 19/19 ผ่าน, frontend tsc + build ผ่าน | `f09b985` | ผลใน `ARCHITECTURE.md` ข้อ 8.4 Processing Monitor เฉพาะ Admin (ผู้ใช้ตัดสิน) หน้าเว็บดูแถวถัดไป |
-| ผู้ใช้ลองใช้ worker และ Processing Monitor บนหน้าเว็บ | ⏳ | — | `f09b985` | รอผู้ใช้ลองบนหน้าเว็บจริงด้วยชุดไฟล์จาก `npm run testfiles` (แถวถัดไป) |
+| ผู้ใช้ลองใช้ worker และ Processing Monitor บนหน้าเว็บ | ✅ | ผู้ใช้ลองบนหน้าเว็บจริงด้วยไฟล์ทดสอบจาก `npm run testfiles` ครบ 11 ไฟล์แล้วผ่าน (แจ้งเมื่อ 2026-12-24) | `f09b985` | ตรวจด้วยมือโดยผู้ใช้ ไม่มี test อัตโนมัติของ Frontend |
 | สคริปต์สร้างไฟล์ทดสอบอัปโหลด `npm run testfiles` (backend) | ✅ | typecheck + build + test 184/184 ผ่าน (2026-12-24), รันสคริปต์ 2 รอบ: ตรวจตัวเองผ่านทุกข้อ (01 และ 02 อ่านด้วย pdf-parse + regex ของ Mock AI ได้ PO, Tax ID, ชื่อลูกค้า, รายการ 8 และ 36 รายการ, คำอธิบายไทยตรงทุกตัว, Sub Total/VAT/Grand Total ตรง, 02 มี 3 หน้า, 03 ดึงข้อความได้ 0 ตัว, 09 SHA256 เท่ากับ 01, 11 ขนาด 21 MB), สองรอบไม่มี SHA256 หรือเลข PO ซ้ำกัน, เปิดดู 01–05 ด้วยตาแล้ว ภาษาไทยแสดงถูก | `5bc69fc` | ไฟล์อยู่ที่ `C:\Web\pass-test-files\<วันที่-เวลา>\` นอก repo ใช้ Edge (headless) ทำรูป PNG, System.Drawing ทำ JPG, PDF เขียนเองฝังฟอนต์ Tahoma (`backend/scripts/lib/simplePdf.ts`) ไม่ติดตั้ง package เพิ่ม ใช้ได้บน Windows เท่านั้น |
 | ล้างข้อมูลทดสอบ DOC-2026-0001 ถึง 0018 ใน `PASS_AI_SO_DEV` (ครั้งเดียว ผู้ใช้อนุมัติตัวเลือก 1) | ✅ | ก่อนลบ: ปิด worker, ผู้ใช้ยกเลิกบนเว็บจน CANCELLED ครบ 18, นับใหม่ตรงกับที่เสนอ; ลบใน transaction เดียว (ตรวจชื่อ DB, จำนวนแถวไม่ตรง = rollback): DocumentFiles 18, ProcessingQueue 19, DocumentExtractions 6, JobLogs 34 ไม่แตะ AuditLogs (231 แถวเท่าเดิม), constraint, trigger และตัวนับเลขเอกสาร (DOC/2026 = 26); หลังลบผ่าน API จริง: Documents ปกติ 8 รายการ (0019–0026), กรอง CANCELLED 18, เปิดไฟล์ 8 รายการได้ 200, ไฟล์ที่ลบได้ 410 "ไฟล์ถูกลบออกจากระบบแล้ว", Dashboard 200, Processing jobs 8 งาน (FAILED 2), typecheck + build + test 185/185 ผ่าน | `0930218` | ปิด OC-11 แล้ว (DOC-2026-0001 และ 0002 ไม่มีไฟล์ให้อ่านแล้ว) แถว Documents 18 แถวเก็บไว้เพราะ AuditLogs 60 แถวอ้างถึงผ่าน FK (ลบไม่ได้โดยไม่แตะ audit/constraint) เปิดไฟล์ที่ไม่มีเนื้อไฟล์เปลี่ยนจาก 404 เป็น 410 `FILE_DELETED` พร้อม test ใหม่ ไม่ได้เพิ่มปุ่มหรือ API ลบ Dashboard ของ backend ยังเป็นตัวเลข 0 (BE-10) และ `/audit-logs` ยังไม่มีใน backend (BE-9) เป็นแบบนี้ก่อนลบอยู่แล้ว ไม่ได้ตรวจหน้าเว็บด้วยตา |
+| OC-10 สถานะงาน CANCELLED ใน Processing Monitor | ⏳ | typecheck + build ผ่าน, `npm test` 186/186 ไม่มีข้าม (test ใหม่ใน `tests/db/worker.db.test.ts`: งานของเอกสารที่ยกเลิกส่งเป็น `CANCELLED` ไม่ใช่ `FAILED`, Retry ไม่ได้พร้อมเหตุผล, ไม่เข้ากฎ Failed Jobs และงานที่รอ, Sales เห็นงานของตัวเองเป็น `CANCELLED`), frontend tsc + build ผ่าน | — | รอ commit Backend ส่ง `CANCELLED` ตรง ๆ, หน้า Monitor แสดงป้าย "ยกเลิกแล้ว" ไม่อยู่ในแท็บ Failed Jobs และไม่นับในตัวเลขแท็บ (รวม Document Queue) โหมด mock ยกเลิกงานเป็น `CANCELLED` เหมือนกัน แก้ `API_CONTRACT.md` และ `DB_SCHEMA.md` แล้ว ยังไม่ได้ตรวจหน้าเว็บด้วยตา (ไม่มี test อัตโนมัติของ Frontend) |
+| สำรองฐานข้อมูล `PASS_AI_SO_DEV` (full backup) | ⏳ | `BACKUP DATABASE ... WITH COPY_ONLY, CHECKSUM` สำเร็จ (2026-12-24) ขนาด 13.8 MB บันทึกใน `msdb` เป็น type D, copy-only, มี checksum ไฟล์อยู่บนดิสก์จริง `RESTORE VERIFYONLY` รันไม่ได้: `CREATE DATABASE permission denied in database 'master'` (account dev เป็นแค่ db_owner) | — | รอผู้ใช้รัน `RESTORE VERIFYONLY` ใน SSMS ไฟล์อยู่ในโฟลเดอร์ Backup เริ่มต้นของ SQL Server บนเครื่องนี้ นอก repo ไม่ commit ไฟล์ backup (ดูข้อค้าง OC-13) |
 | BE-6 Claude API (อ่านเอกสารจริง) | ⏳ | — | — | ยังไม่เริ่ม รอข้อ D3: API key, งบต่อเดือน, ผลพิจารณา PDPA |
 | BE-7 SAP Master Data + Customer/Item Mapping | ⏳ | — | — | ยังไม่เริ่ม รอข้อ D2: Service Layer URL, Company DB ทดสอบ, user integration (ใช้ Mock SAP ไปก่อนได้) |
 | BE-8 Business Validation + SO Review API | ⏳ | — | — | ยังไม่เริ่ม รอข้อ D6: กรอก `backend/docs/BUSINESS_RULES.md` |
@@ -60,5 +62,5 @@
 | OC-6 | Settings ที่บันทึกได้แต่ยังไม่มีผล | ภาษา, เขตเวลา, อีเมล (`PROGRESS.md` ข้อ 4) | BE-9 (ระยะเวลา retry มีผลแล้วใน BE-5 worker ใช้ `retry.retryIntervalSec`) |
 | OC-8 | `DocumentFiles` ยังอยู่บน filegroup PRIMARY | DB_SCHEMA แนะนำ filegroup แยก `FG_FILES` เพื่อ backup/ย้าย disk ได้ ต้องเพิ่มไฟล์ข้อมูลบน disk ของ Server จึงไม่ทำใน migration 0006 | BE-11 ร่วมกับผู้ดูแล SQL Server |
 | OC-9 | อัปโหลดใช้หน่วยความจำของ API | Multer memoryStorage รับไฟล์ละไม่เกิน 20 MB และหน้าเว็บส่งทุกไฟล์พร้อมกัน ปริมาณ 100 ไฟล์/วันรับได้ ถ้าใช้หลายคนพร้อมกันมากให้จำกัดจำนวนอัปโหลดพร้อมกัน | BE-11 |
-| OC-10 | งานในคิวของเอกสารที่ยกเลิกแสดงเป็น FAILED | หน้า Processing Monitor ส่ง `CANCELLED` ออกเป็น `FAILED` ตาม API_CONTRACT (Frontend ไม่มีสถานะ CANCELLED) จึงถูกนับในการ์ด Failed Jobs (หลังล้างข้อมูลทดสอบ 2026-12-24 ไม่เหลืองานแบบนี้แล้ว) ปุ่ม Retry ปิดพร้อมเหตุผล "เอกสารถูกยกเลิกแล้ว" ถ้าต้องการแยกให้เพิ่มสถานะ CANCELLED ใน Frontend | เมื่อผู้ใช้ต้องการ |
 | OC-12 | PDF ที่พิมพ์จาก Edge/Chrome ดึงข้อความไทยไม่ครบ | พบตอนทำสคริปต์ไฟล์ทดสอบ (2026-12-24): PDF จาก browser ไม่ใส่ ToUnicode ให้วรรณยุกต์ที่ซ้อนบนสระบน pdf-parse จึงได้ `\u0000`/ช่องว่างแทน (เช่น "ชิ้น" → "ชิ น", "ใบสั่งซื้อ" → "ใบสั งซื อ") และ "ำ" ออกมาเป็น "ํ"+"า" ("จำกัด" → "จํากัด") ลองทุกฟอนต์ไทยในเครื่องได้ผลเหมือนกัน เอกสารลูกค้าจริงที่ทำจาก browser จะเจอแบบเดียวกัน ชุดไฟล์ทดสอบเลี่ยงแล้วด้วยการเขียน PDF เอง | BE-6 (ให้ Claude อ่านแบบภาพ/เอกสารเมื่อข้อความไทยเสีย) และ BE-7 (แปลง "ํา" เป็น "ำ" ก่อนจับคู่ชื่อลูกค้า/สินค้า) |
+| OC-13 | ยังไม่ได้ตรวจไฟล์ backup `PASS_AI_SO_DEV` ด้วย `RESTORE VERIFYONLY` | account dev (`db_owner`) ไม่มีสิทธิ์ `CREATE DATABASE` ที่ `master` จึงรัน `RESTORE VERIFYONLY`/`HEADERONLY` ไม่ได้ ตัว backup สำเร็จและมี checksum แล้ว ให้ผู้ใช้รันใน SSMS ด้วย account ที่มีสิทธิ์ (เช่น Windows admin) | ผู้ใช้รันเองเมื่อสะดวก |

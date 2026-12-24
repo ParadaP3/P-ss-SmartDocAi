@@ -2,7 +2,8 @@ import type { DocumentStatus } from './document';
 
 export type JobType = 'DOCUMENT_QUEUE' | 'AI_EXTRACTION' | 'MASTER_DATA_MAPPING' | 'VALIDATION' | 'SAP_POSTING';
 
-export type JobStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'RETRY_WAIT' | 'POSTING_UNKNOWN';
+/** CANCELLED = งานของเอกสารที่ถูกยกเลิก ไม่นับเป็นงานล้มเหลวหรืองานที่รออยู่ */
+export type JobStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'RETRY_WAIT' | 'POSTING_UNKNOWN' | 'CANCELLED';
 
 export interface ProcessingLog {
   at: string;

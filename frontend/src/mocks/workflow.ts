@@ -97,6 +97,7 @@ export const approveAndEnqueue = (db: MockDb, documentId: string, type: 'MANUAL'
 /* -------------------------------- Retry --------------------------------- */
 
 export const retryBlockedReason = (db: MockDb, job: ProcessingJob): string | undefined => {
+  if (job.status === 'CANCELLED' || db.documents.find((d) => d.id === job.documentId)?.status === 'CANCELLED') return 'เอกสารถูกยกเลิกแล้ว Retry ไม่ได้';
   if (job.status === 'POSTING_UNKNOWN') return 'POSTING_UNKNOWN ห้าม Retry โดยตรง ต้องตรวจสอบผลการสร้าง SO ใน SAP ก่อน';
   if (job.status !== 'FAILED') return 'Retry ได้เฉพาะงานที่ล้มเหลว';
   if (db.processingJobs.find((j) => j.documentId === job.documentId)?.id !== job.id) return 'มีงานใหม่กว่าของเอกสารนี้แล้ว';
@@ -407,13 +408,16 @@ export const refreshMappings = (db: MockDb): string[] => {
 
 /* --------------------------------- Tick ---------------------------------- */
 
-/**
- * ยกเลิกงานที่ค้างของเอกสาร (Backend ใช้สถานะ CANCELLED ส่วน JobStatus ของหน้าเว็บไม่มีค่านี้ จึงแสดงเป็น FAILED พร้อมเหตุผล
- * ตาม DB_SCHEMA.md ข้อ 7) งานที่ไม่มี nextAt จะไม่ถูกตัวจำลองหยิบอีก
- */
+/** งานของเอกสารที่ถูกยกเลิกเป็น CANCELLED เหมือน Backend (OC-10) งานที่ไม่มี nextAt จะไม่ถูกตัวจำลองหยิบอีก */
+const cancelJob = (job: ProcessingJob, message: string) => {
+  Object.assign(job, { status: 'CANCELLED', completedAt: nowIso(), errorMessage: message, nextAt: undefined } satisfies Partial<ProcessingJob>);
+  log(job, 'WARN', message);
+};
+
+/** ยกเลิกงานที่ค้างของเอกสาร (QUEUED, RUNNING, RETRY_WAIT → CANCELLED) */
 export const cancelDocumentJobs = (db: MockDb, documentId: string, message: string): number => {
   const active = db.processingJobs.filter((j) => j.documentId === documentId && ['QUEUED', 'RUNNING', 'RETRY_WAIT'].includes(j.status));
-  active.forEach((j) => failJob(j, 'FAILED', message));
+  active.forEach((j) => cancelJob(j, message));
   return active.length;
 };
 
@@ -425,7 +429,7 @@ const step = (db: MockDb, job: ProcessingJob) => {
   }
   // กันอีกชั้น: เอกสารที่ยกเลิกแล้วไม่ทำงานต่อ
   if (doc.status === 'CANCELLED') {
-    failJob(job, 'FAILED', 'เอกสารถูกยกเลิกแล้ว');
+    cancelJob(job, 'เอกสารถูกยกเลิกแล้ว');
     return;
   }
   if (job.status === 'QUEUED') {

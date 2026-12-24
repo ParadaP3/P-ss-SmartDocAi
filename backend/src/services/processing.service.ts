@@ -14,8 +14,8 @@ export interface ProcessingJobRowDto {
   id: string;
   documentId: string;
   jobType: JobType | 'SAP_POSTING';
-  /** CANCELLED ไม่มีใน Frontend ส่งเป็น FAILED พร้อมเหตุผลใน errorMessage (DB_SCHEMA ข้อ 7) */
-  status: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'RETRY_WAIT' | 'POSTING_UNKNOWN';
+  /** CANCELLED = งานของเอกสารที่ถูกยกเลิก (OC-10) ไม่ใช่งานที่ล้มเหลวและไม่ใช่งานที่รออยู่ */
+  status: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'RETRY_WAIT' | 'POSTING_UNKNOWN' | 'CANCELLED';
   retryCount: number;
   maxRetry: number;
   startedAt?: string;
@@ -84,7 +84,7 @@ export class ProcessingService {
         id: r.JobNo,
         documentId: r.DocumentNo,
         jobType: r.JobType,
-        status: r.Status === 'CANCELLED' ? 'FAILED' : r.Status,
+        status: r.Status,
         retryCount: r.Attempts,
         maxRetry,
         logs: byJob.get(r.JobId) ?? [],

@@ -29,7 +29,14 @@ const STATUS_COLOR: Record<JobStatus, string> = {
   FAILED: 'error',
   RETRY_WAIT: 'orange',
   POSTING_UNKNOWN: 'gold',
+  CANCELLED: 'default',
 };
+
+/** ป้ายที่ไม่ใช่ชื่อสถานะตรง ๆ */
+const STATUS_LABEL: Partial<Record<JobStatus, string>> = { CANCELLED: 'ยกเลิกแล้ว' };
+
+/** งานของเอกสารที่ยกเลิกแล้วยังแสดงในตาราง แต่ไม่นับในตัวเลขของแท็บ (ไม่ใช่งานที่รออยู่และไม่ใช่งานล้มเหลว) */
+const isCounted = (j: ProcessingJobRow) => j.status !== 'CANCELLED';
 
 const TABS: { key: TabKey; label: string; match: (j: ProcessingJobRow) => boolean }[] = [
   { key: 'queue', label: 'Document Queue', match: (j) => j.jobType === 'DOCUMENT_QUEUE' },
@@ -85,7 +92,7 @@ const ProcessingMonitorPage = () => {
     { title: 'Job ID', dataIndex: 'id', fixed: 'left', sorter: (a, b) => a.id.localeCompare(b.id), render: (v: string) => <Typography.Text strong>{v}</Typography.Text> },
     { title: 'Document ID', dataIndex: 'documentId', sorter: (a, b) => a.documentId.localeCompare(b.documentId) },
     { title: 'Job Type', dataIndex: 'jobType', render: (v: JobType) => JOB_TYPE_LABEL[v] },
-    { title: 'Status', dataIndex: 'status', render: (v: JobStatus) => <Tag color={STATUS_COLOR[v]}>{v}</Tag> },
+    { title: 'Status', dataIndex: 'status', render: (v: JobStatus) => <Tag color={STATUS_COLOR[v]}>{STATUS_LABEL[v] ?? v}</Tag> },
     { title: 'Retry Count', dataIndex: 'retryCount', align: 'right', render: (v: number, r) => `${v} / ${r.maxRetry}` },
     { title: 'Started At', dataIndex: 'startedAt', sorter: (a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''), render: (v?: string) => formatDateTime(v) },
     { title: 'Completed At', dataIndex: 'completedAt', render: (v?: string) => formatDateTime(v) },
@@ -141,7 +148,7 @@ const ProcessingMonitorPage = () => {
           label: (
             <Flex align="center" gap={6}>
               {t.label}
-              <Badge count={data.filter(t.match).length} showZero color={t.key === 'failed' ? '#DC2626' : '#64748B'} size="small" />
+              <Badge count={data.filter((j) => isCounted(j) && t.match(j)).length} showZero color={t.key === 'failed' ? '#DC2626' : '#64748B'} size="small" />
             </Flex>
           ),
         }))}
