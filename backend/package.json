@@ -18,7 +18,8 @@
     "migrate:status": "tsx scripts/migrate.ts --status",
     "seed": "tsx scripts/seed.ts",
     "worker": "tsx src/worker.ts",
-    "worker:start": "node dist/src/worker.js"
+    "worker:start": "node dist/src/worker.js",
+    "testfiles": "tsx scripts/make-test-files.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "9.3.0",
