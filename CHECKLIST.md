@@ -1,6 +1,6 @@
 # CHECKLIST
 
-อัปเดตล่าสุด: 2026-12-24 (ผู้ใช้ลองยกเลิกเอกสารผ่าน, โลโก้ commit แล้ว, ตรวจก่อน push พบชื่อระบบภายใน รอผู้ใช้ตัดสินก่อน push)
+อัปเดตล่าสุด: 2026-12-24 (ลบชื่อระบบภายในออกจาก commit ที่ยังไม่ push, test ผ่าน, กำลัง push)
 ที่มา: `PROJECT_CONTEXT.md` ข้อ 15–16, `BACKEND_PHASES.md`, `PROGRESS.md`, `backend/docs/ARCHITECTURE.md` ข้อ 8–9 และผลตรวจจริงล่าสุด
 
 | สถานะ | ความหมาย |
@@ -11,11 +11,11 @@
 
 ส่วนที่ไม่มีชุด test อัตโนมัติ (Frontend) ผลตรวจจะเขียนไว้ตรง ๆ ว่า "ไม่มี test อัตโนมัติ" งานเขียน test อยู่ใน BE-11
 
-## ผลตรวจล่าสุด (2026-12-23 BE-4.1 หลังรัน migration 0007)
+## ผลตรวจล่าสุด (2026-12-24 หลังเขียน commit ใหม่เพื่อลบชื่อระบบภายใน)
 
 | ส่วน | Type check | Build | Test |
 |---|---|---|---|
-| Backend | `npm run typecheck` ผ่าน | `npm run build` ผ่าน | `npm test` 149/149 ผ่าน ไม่มีข้าม (รันจาก `C:\` ตัวใหญ่, DB test เอกสาร 20 ข้อ และของ BE-3 13 ข้อ รันกับ `PASS_AI_SO_DEV` จริง) ตรวจกับ API จริง 46/46 ผ่าน |
+| Backend | `npm run typecheck` ผ่าน | `npm run build` ผ่าน | `npm test` 149/149 ผ่าน ไม่มีข้าม (รันจาก `C:\` ตัวใหญ่ DB test รันกับ `PASS_AI_SO_DEV` จริง) |
 | Frontend | `tsc -b` ผ่าน | `vite build` ผ่าน | ไม่มี test อัตโนมัติ |
 
 ## งาน
@@ -28,16 +28,16 @@
 | FE-4 Approval Center + SO History + Processing Monitor | ✅ | tsc + build ผ่าน, ไม่มี test อัตโนมัติ | `b54bafd` | |
 | FE-5 Mapping + Audit Log + User Mgmt + Settings | ✅ | tsc + build ผ่าน, ตรวจในเบราว์เซอร์ 37 ข้อตอนจบ phase (สคริปต์ชั่วคราว ไม่อยู่ใน repo) | `4c0427e` | บั๊กฟอร์มแก้ไขว่างแก้แล้ว (`PROGRESS.md` ข้อ 2) |
 | Deploy Frontend ขึ้น GitHub Pages | ✅ | workflow `deploy-pages.yml` | `4b4abee` | push ขึ้น `main` แล้ว deploy อัตโนมัติ |
-| BE-1 Architecture, DB Schema, API Contract | ✅ | เอกสารเท่านั้น ไม่มีโค้ดให้ตรวจ ผู้ใช้อนุมัติ 2026-12-21 | `3f65976` | `backend/docs/` |
-| BE-2 Backend Setup + SQL Server + Migration + Health | ✅ | typecheck + build + test ผ่าน, `GET /api/health` 200 กับ DB จริง | `20c26c3` | migration 0001–0004, ผลใน `ARCHITECTURE.md` ข้อ 8 |
-| BE-3 Authentication + RBAC + User Management | ✅ | typecheck + build + test 72/72 ผ่าน, ตรวจกับ API จริงผ่าน 20/20 ข้อ, seed ซ้ำไม่สร้างผู้ใช้ซ้ำและไม่ทับรหัสที่เปลี่ยนแล้ว | `7b0ec60` | migration 0005, ผลใน `ARCHITECTURE.md` ข้อ 8.1 ส่วน Frontend ที่ต่อ API จริงตรวจแค่ tsc + build ดูแถวถัดไป |
-| ผู้ใช้ลอง login เองบนหน้าเว็บ (ไม่ใช้ mock) | ✅ | ผู้ใช้ลอง login เองบนหน้าเว็บ ทั้ง 4 role เห็นหน้าจอตามสิทธิ์ (แจ้งเมื่อ 2026-12-22) | `7b0ec60` | ตรวจด้วยมือโดยผู้ใช้ ไม่มี test อัตโนมัติของ Frontend |
-| โลโก้ P@ss-SmartDocAI มุมซ้ายบน sidebar ทุกหน้า (ขยายราว 1.3 เท่าตามที่ขอ) | ✅ | tsc + build ผ่าน (2026-12-24), ผู้ใช้ดูบนหน้าเว็บจริงแล้วโอเค (แจ้งเมื่อ 2026-12-24) | `a7bffd1` | ตรวจด้วยมือโดยผู้ใช้ ไม่มี test อัตโนมัติของ Frontend |
-| Push commit ขึ้น GitHub | ⏳ | ตรวจก่อน push (2026-12-24): ไม่มี `.env` จริง (มีแค่ `.env.example` ที่ค่าว่าง), ไม่มีรหัสผ่านจริง (มีแค่ค่าปลอมใน test), ไม่มีไฟล์ PDF/รูป/Excel หรือเอกสารลูกค้า, build แบบ GitHub Pages จากสำเนาสะอาดแล้วเปิดใน Chrome headless โหมด mock ผ่าน 24/25 (ข้อที่ไม่ผ่านคือ Google Fonts ซึ่งมีอยู่เดิม ไม่ได้เรียก backend) | `3f65976` ถึง `6f984fa` (9 commit) | **หยุดรอผู้ใช้ตัดสิน:** repo เป็น public แต่ `3f65976` เพิ่มชื่อเครื่อง SAP ภายใน `<sap-server>:50000` และชื่อ Company DB `SAP_COMPANY_TEST_DB` ใน `PROJECT_CONTEXT.md` (ชื่อ DB อยู่ใน `ARCHITECTURE.md` และ `sqlFiles.test.ts` ด้วย) ไม่ใช่รหัสผ่าน แต่เป็นข้อมูลระบบภายใน |
-| BE-4 Upload + เก็บไฟล์ใน SQL + Documents API + เชื่อม UI | ✅ | migration 0006 รันกับ `PASS_AI_SO_DEV` แล้ว (ผู้ใช้อนุมัติ), typecheck + build ผ่าน, `npm test` 131/131 ไม่มีข้าม (DB test BE-4 12 ข้อ รวม test ใหม่: by-hash และ 409 ของเอกสารคนอื่นมีแค่เลขเอกสาร + สถานะ), ตรวจกับ API จริง 13/13 ผ่าน (Sales ขอเอกสาร/ไฟล์ของคนอื่น = 404, ไฟล์ 1.5 MB โหลดกลับมา SHA256 ตรง), frontend tsc + build ผ่าน | `5b027cc` | ผลใน `ARCHITECTURE.md` ข้อ 8.2 ส่วนหน้าเว็บจริงดูแถวถัดไป |
-| ผู้ใช้ลองอัปโหลดบนหน้าเว็บ | ✅ | ผู้ใช้ลองบนหน้าเว็บจริง (ไม่ใช้ mock) ผ่านครบ 8 ข้อ (แจ้งเมื่อ 2026-12-23) | `5b027cc` | ตรวจด้วยมือโดยผู้ใช้ ไม่มี test อัตโนมัติของ Frontend |
-| BE-4.1 ยกเลิกเอกสาร (CANCELLED) | ✅ | migration 0007 รันกับ `PASS_AI_SO_DEV` แล้ว (ผู้ใช้อนุมัติ), typecheck + build ผ่าน, `npm test` 149/149 ไม่มีข้าม (DB test เอกสาร 20 ข้อรันจริง รวม 8 ข้อของ BE-4.1), ตรวจกับ API จริงทุก role 46/46 ผ่าน (ยกเลิกแล้วอัปโหลดไฟล์เดิมซ้ำได้ แถวและไฟล์เดิมยังอยู่ SHA256 ตรง), frontend tsc + build ผ่าน | `57307c2` | ผลใน `ARCHITECTURE.md` ข้อ 8.3 Admin ยกเลิก `PENDING_APPROVAL` ได้ (ผู้ใช้ตัดสิน) BE-9 ต้องยกเลิกคำขออนุมัติไปด้วย หน้าเว็บดูแถวถัดไป |
-| ผู้ใช้ลองยกเลิกเอกสารบนหน้าเว็บ | ✅ | ผู้ใช้ลองยกเลิกเอกสารบนหน้าเว็บจริงแล้วผ่าน (แจ้งเมื่อ 2026-12-24) | `57307c2` | ตรวจด้วยมือโดยผู้ใช้ ไม่มี test อัตโนมัติของ Frontend โหมด mock ตรวจแยกในแถว Push |
+| BE-1 Architecture, DB Schema, API Contract | ✅ | เอกสารเท่านั้น ไม่มีโค้ดให้ตรวจ ผู้ใช้อนุมัติ 2026-12-21 | `d5843e8` | `backend/docs/` |
+| BE-2 Backend Setup + SQL Server + Migration + Health | ✅ | typecheck + build + test ผ่าน, `GET /api/health` 200 กับ DB จริง | `daba5e3` | migration 0001–0004, ผลใน `ARCHITECTURE.md` ข้อ 8 |
+| BE-3 Authentication + RBAC + User Management | ✅ | typecheck + build + test 72/72 ผ่าน, ตรวจกับ API จริงผ่าน 20/20 ข้อ, seed ซ้ำไม่สร้างผู้ใช้ซ้ำและไม่ทับรหัสที่เปลี่ยนแล้ว | `cd1c7df` | migration 0005, ผลใน `ARCHITECTURE.md` ข้อ 8.1 ส่วน Frontend ที่ต่อ API จริงตรวจแค่ tsc + build ดูแถวถัดไป |
+| ผู้ใช้ลอง login เองบนหน้าเว็บ (ไม่ใช้ mock) | ✅ | ผู้ใช้ลอง login เองบนหน้าเว็บ ทั้ง 4 role เห็นหน้าจอตามสิทธิ์ (แจ้งเมื่อ 2026-12-22) | `cd1c7df` | ตรวจด้วยมือโดยผู้ใช้ ไม่มี test อัตโนมัติของ Frontend |
+| โลโก้ P@ss-SmartDocAI มุมซ้ายบน sidebar ทุกหน้า (ขยายราว 1.3 เท่าตามที่ขอ) | ✅ | tsc + build ผ่าน (2026-12-24), ผู้ใช้ดูบนหน้าเว็บจริงแล้วโอเค (แจ้งเมื่อ 2026-12-24) | `d041814` | ตรวจด้วยมือโดยผู้ใช้ ไม่มี test อัตโนมัติของ Frontend |
+| Push commit ขึ้น GitHub | ⏳ | ตรวจก่อน push (2026-12-24): ไม่มี `.env` จริง, ไม่มีรหัสผ่านจริง (มีแค่ค่าปลอมใน test), ไม่มีเอกสารลูกค้า, ลบชื่อเครื่อง SAP ภายในและชื่อ Company DB ทดสอบออกจากทั้ง 10 commit แล้ว (แทนด้วย `<sap-server>` และ `SAP_COMPANY_TEST_DB`) ค้นซ้ำไม่เหลือ, commit ที่ push แล้วไม่มีชื่อเหล่านี้, โหมด mock แบบ GitHub Pages ผ่านใน Chrome headless, typecheck + build + test 149/149 ผ่านหลังเขียน commit ใหม่ | `d5843e8` ถึง `aeb51ae` + commit นี้ | กำลัง push และตรวจ deploy (เลข commit เปลี่ยนหลังเขียนใหม่ สำรองของเดิมไว้ใน branch `backup/pre-scrub-2026-12-24` เฉพาะในเครื่อง) |
+| BE-4 Upload + เก็บไฟล์ใน SQL + Documents API + เชื่อม UI | ✅ | migration 0006 รันกับ `PASS_AI_SO_DEV` แล้ว (ผู้ใช้อนุมัติ), typecheck + build ผ่าน, `npm test` 131/131 ไม่มีข้าม (DB test BE-4 12 ข้อ รวม test ใหม่: by-hash และ 409 ของเอกสารคนอื่นมีแค่เลขเอกสาร + สถานะ), ตรวจกับ API จริง 13/13 ผ่าน (Sales ขอเอกสาร/ไฟล์ของคนอื่น = 404, ไฟล์ 1.5 MB โหลดกลับมา SHA256 ตรง), frontend tsc + build ผ่าน | `d633917` | ผลใน `ARCHITECTURE.md` ข้อ 8.2 ส่วนหน้าเว็บจริงดูแถวถัดไป |
+| ผู้ใช้ลองอัปโหลดบนหน้าเว็บ | ✅ | ผู้ใช้ลองบนหน้าเว็บจริง (ไม่ใช้ mock) ผ่านครบ 8 ข้อ (แจ้งเมื่อ 2026-12-23) | `d633917` | ตรวจด้วยมือโดยผู้ใช้ ไม่มี test อัตโนมัติของ Frontend |
+| BE-4.1 ยกเลิกเอกสาร (CANCELLED) | ✅ | migration 0007 รันกับ `PASS_AI_SO_DEV` แล้ว (ผู้ใช้อนุมัติ), typecheck + build ผ่าน, `npm test` 149/149 ไม่มีข้าม (DB test เอกสาร 20 ข้อรันจริง รวม 8 ข้อของ BE-4.1), ตรวจกับ API จริงทุก role 46/46 ผ่าน (ยกเลิกแล้วอัปโหลดไฟล์เดิมซ้ำได้ แถวและไฟล์เดิมยังอยู่ SHA256 ตรง), frontend tsc + build ผ่าน | `9d7a4d6` | ผลใน `ARCHITECTURE.md` ข้อ 8.3 Admin ยกเลิก `PENDING_APPROVAL` ได้ (ผู้ใช้ตัดสิน) BE-9 ต้องยกเลิกคำขออนุมัติไปด้วย หน้าเว็บดูแถวถัดไป |
+| ผู้ใช้ลองยกเลิกเอกสารบนหน้าเว็บ | ✅ | ผู้ใช้ลองยกเลิกเอกสารบนหน้าเว็บจริงแล้วผ่าน (แจ้งเมื่อ 2026-12-24) | `9d7a4d6` | ตรวจด้วยมือโดยผู้ใช้ ไม่มี test อัตโนมัติของ Frontend โหมด mock ตรวจแยกในแถว Push |
 | BE-5 Processing Queue + Worker + PDF Extraction + Mock AI | ⏳ | — | — | ยังไม่เริ่ม ทำต่อจาก BE-4.1 |
 | BE-6 Claude API (อ่านเอกสารจริง) | ⏳ | — | — | ยังไม่เริ่ม รอข้อ D3: API key, งบต่อเดือน, ผลพิจารณา PDPA |
 | BE-7 SAP Master Data + Customer/Item Mapping | ⏳ | — | — | ยังไม่เริ่ม รอข้อ D2: Service Layer URL, Company DB ทดสอบ, user integration (ใช้ Mock SAP ไปก่อนได้) |
