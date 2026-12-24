@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { MENU_GROUPS, PAGES, findPageByPath } from '@/constants/routes';
 import { MENU_ICONS } from '@/constants/menu-icons';
 import { useAuth } from '@/contexts/AuthContext';
+import logo from '@/assets/logo.png';
 
 interface Props {
   collapsed: boolean;
@@ -32,13 +33,12 @@ export const Sidebar = ({ collapsed, onNavigate }: Props) => {
 
   return (
     <>
-      <div className="sider-brand">
-        <div className="sider-brand__logo">P</div>
-        {!collapsed && (
-          <div>
-            PASS
-            <span className="sider-brand__sub">AI Sales Order Integration</span>
-          </div>
+      <div className={`sider-brand${collapsed ? ' sider-brand--collapsed' : ''}`}>
+        {collapsed ? (
+          // ยุบ sidebar: ครอปเหลือเฉพาะไอคอนเอกสารจากรูปเดียวกัน
+          <div className="sider-brand__mark" role="img" aria-label="P@ss-SmartDocAI" style={{ backgroundImage: `url(${logo})` }} />
+        ) : (
+          <img className="sider-brand__img" src={logo} alt="P@ss-SmartDocAI ระบบจัดการเอกสารอัจฉริยะ" />
         )}
       </div>
       <Menu

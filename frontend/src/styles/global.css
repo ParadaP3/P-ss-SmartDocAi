@@ -47,34 +47,38 @@ body {
   height: 60px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 20px;
-  color: #fff;
-  font-weight: 700;
-  font-size: 18px;
-  letter-spacing: 0.5px;
-  white-space: nowrap;
+  padding: 0 16px;
   overflow: hidden;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.sider-brand__logo {
-  flex: 0 0 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: #fff;
-  color: #1e3a5f;
-  display: grid;
-  place-items: center;
-  font-weight: 800;
+.sider-brand--collapsed {
+  justify-content: center;
+  padding: 0;
 }
 
-.sider-brand__sub {
+/* รูปโลโก้พื้นขาว วางบนการ์ดขาวแบบเดียวกับหน้า Login
+   รูปมีขอบขาวบน-ล่างมาก ใช้ object-fit: cover ตัดขอบส่วนเกินออก ตัวโลโก้จึงใหญ่ขึ้นโดยแถบยังสูง 60px เท่า header */
+.sider-brand__img {
+  box-sizing: content-box;
+  width: 172px;
+  height: 46px;
+  object-fit: cover;
   display: block;
-  font-size: 11px;
-  font-weight: 400;
-  opacity: 0.6;
-  letter-spacing: 0;
+  padding: 0 8px;
+  background: #fff;
+  border-radius: 8px;
+}
+
+/* sidebar ยุบ (72px): ใช้รูปเดียวกันแต่ครอปเหลือไอคอนเอกสารทางซ้ายของรูป */
+.sider-brand__mark {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  background-color: #fff;
+  background-repeat: no-repeat;
+  background-size: auto 64px;
+  background-position: -4px -10px;
 }
 
 .summary-card {
